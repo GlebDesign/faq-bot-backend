@@ -1774,225 +1774,244 @@ paths:
   "/api/v1/packages":
     get:
       operationId: listPackages
-      x-implementation-status: planned
-      summary: Каталог обращений
+      x-implementation-status: implemented
+      summary: Каталог пакетов обращений
       tags:
         - member
-      description: Scope определяется проверенной identity. account_id/tenant_id из payload не принимаются; чужой ресурс возвращает 404.
+      description: Доступные пакеты отсортированы по UUID. Пустой каталог возвращает items=[] и next_cursor=null.
       security:
         - CabinetIdentity: []
       x-permission: member
       parameters:
-        - "$ref": "#/components/parameters/RequestID"
-        - "$ref": "#/components/parameters/Limit"
-        - "$ref": "#/components/parameters/Cursor"
+        - $ref: '#/components/parameters/RequestID'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/PackageCatalogCursor'
       responses:
         '200':
-          "$ref": "#/components/responses/PackagePage"
+          $ref: '#/components/responses/PackagePage'
         '400':
-          "$ref": "#/components/responses/400"
+          $ref: '#/components/responses/400'
         '401':
-          "$ref": "#/components/responses/401"
+          $ref: '#/components/responses/401'
         '403':
-          "$ref": "#/components/responses/403"
-        '404':
-          "$ref": "#/components/responses/404"
-        '429':
-          "$ref": "#/components/responses/429"
+          $ref: '#/components/responses/403'
+        '405':
+          $ref: '#/components/responses/PackageMethodNotAllowed'
         '500':
-          "$ref": "#/components/responses/500"
+          $ref: '#/components/responses/500'
   "/api/v1/packages/balance":
     get:
       operationId: getBalance
-      x-implementation-status: planned
+      x-implementation-status: implemented
       summary: Баланс компании
       tags:
-        - owner_or_balance_read
-      description: Scope определяется проверенной identity. account_id/tenant_id из payload не принимаются; чужой ресурс возвращает 404.
+        - owner_or_admin
+      description: Баланс текущей компании, сводки начислений и расхода читаются из одного снимка PostgreSQL.
       security:
         - CabinetIdentity: []
-      x-permission: owner_or_balance_read
+      x-permission: owner_or_admin
       parameters:
-        - "$ref": "#/components/parameters/RequestID"
+        - $ref: '#/components/parameters/RequestID'
       responses:
         '200':
-          "$ref": "#/components/responses/Balance"
+          $ref: '#/components/responses/Balance'
         '400':
-          "$ref": "#/components/responses/400"
+          $ref: '#/components/responses/400'
         '401':
-          "$ref": "#/components/responses/401"
+          $ref: '#/components/responses/401'
         '403':
-          "$ref": "#/components/responses/403"
-        '404':
-          "$ref": "#/components/responses/404"
-        '429':
-          "$ref": "#/components/responses/429"
+          $ref: '#/components/responses/403'
+        '405':
+          $ref: '#/components/responses/PackageMethodNotAllowed'
         '500':
-          "$ref": "#/components/responses/500"
+          $ref: '#/components/responses/500'
   "/api/v1/package-requests":
     post:
       operationId: createPackageRequest
-      x-implementation-status: planned
-      summary: Запросить пакет вручную
+      x-maxBodyBytes: 1048576
+      x-implementation-status: implemented
+      summary: Подать заявку на пакет
       tags:
-        - owner
-      description: Scope определяется проверенной identity. account_id/tenant_id из payload не принимаются; чужой ресурс возвращает 404.
+        - owner_or_admin
+      description: Компания и инициатор определяются cookie-сессией и образуют область ключа для подачи заявки. Недоступный пакет возвращает 404. Повтор ключа с тем же package_id возвращает исходный ответ 201, включая снимок числа обращений. Тот же ключ с другим package_id возвращает 409 idempotency_conflict. Тело больше 1048576 байт возвращает 400.
       security:
         - CabinetIdentity: []
-      x-permission: owner
+      x-permission: owner_or_admin
       parameters:
         - $ref: '#/components/parameters/RequestID'
         - $ref: '#/components/parameters/IdempotencyKey'
         - $ref: '#/components/parameters/CSRFToken'
         - $ref: '#/components/parameters/AuthOrigin'
-      responses:
-        '201':
-          "$ref": "#/components/responses/PackageRequest"
-        '400':
-          "$ref": "#/components/responses/400"
-        '401':
-          "$ref": "#/components/responses/401"
-        '403':
-          "$ref": "#/components/responses/403"
-        '404':
-          "$ref": "#/components/responses/404"
-        '429':
-          "$ref": "#/components/responses/429"
-        '500':
-          "$ref": "#/components/responses/500"
-        '409':
-          "$ref": "#/components/responses/409"
-        '422':
-          "$ref": "#/components/responses/422"
-        '503':
-          "$ref": "#/components/responses/503"
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              "$ref": "#/components/schemas/PackageRequestCreate"
-            example:
-              package_id: package_demo
+              $ref: '#/components/schemas/PackageRequestCreate'
+      responses:
+        '201':
+          $ref: '#/components/responses/PackageRequest'
+        '400':
+          $ref: '#/components/responses/400'
+        '401':
+          $ref: '#/components/responses/401'
+        '403':
+          $ref: '#/components/responses/403'
+        '404':
+          $ref: '#/components/responses/404'
+        '405':
+          $ref: '#/components/responses/PackageMethodNotAllowed'
+        '409':
+          $ref: '#/components/responses/409'
+        '500':
+          $ref: '#/components/responses/500'
     get:
       operationId: listPackageRequests
-      x-implementation-status: planned
-      summary: Заявки пакетов
+      x-implementation-status: implemented
+      summary: Заявки компании
       tags:
-        - owner
-      description: Scope определяется проверенной identity. account_id/tenant_id из payload не принимаются; чужой ресурс возвращает 404.
+        - owner_or_admin
+      description: Список отсортирован от новых к старым. Курсор привязан к компании, курсор чужой компании возвращает 400.
       security:
         - CabinetIdentity: []
-      x-permission: owner
+      x-permission: owner_or_admin
       parameters:
-        - "$ref": "#/components/parameters/RequestID"
-        - "$ref": "#/components/parameters/Limit"
-        - "$ref": "#/components/parameters/Cursor"
+        - $ref: '#/components/parameters/RequestID'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
       responses:
         '200':
-          "$ref": "#/components/responses/PackageRequestPage"
+          $ref: '#/components/responses/PackageRequestPage'
         '400':
-          "$ref": "#/components/responses/400"
+          $ref: '#/components/responses/400'
         '401':
-          "$ref": "#/components/responses/401"
+          $ref: '#/components/responses/401'
         '403':
-          "$ref": "#/components/responses/403"
-        '404':
-          "$ref": "#/components/responses/404"
-        '429':
-          "$ref": "#/components/responses/429"
+          $ref: '#/components/responses/403'
+        '405':
+          $ref: '#/components/responses/PackageMethodNotAllowed'
         '500':
-          "$ref": "#/components/responses/500"
+          $ref: '#/components/responses/500'
   "/api/v1/package-requests/{id}":
     get:
       operationId: getPackageRequest
-      x-implementation-status: planned
-      summary: Статус заявки пакета
+      x-implementation-status: implemented
+      summary: Статус заявки на пакет
       tags:
-        - owner
-      description: Scope определяется проверенной identity. account_id/tenant_id из payload не принимаются; чужой ресурс возвращает 404.
+        - owner_or_admin
+      description: Чужая или отсутствующая заявка возвращает 404.
       security:
         - CabinetIdentity: []
-      x-permission: owner
+      x-permission: owner_or_admin
       parameters:
-        - "$ref": "#/components/parameters/RequestID"
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-            minLength: 1
-            maxLength: 80
-            pattern: "^[A-Za-z0-9_-]+$"
+        - $ref: '#/components/parameters/RequestID'
+        - $ref: '#/components/parameters/PackageRequestID'
       responses:
         '200':
-          "$ref": "#/components/responses/PackageRequest"
+          $ref: '#/components/responses/PackageRequest'
         '400':
-          "$ref": "#/components/responses/400"
+          $ref: '#/components/responses/400'
         '401':
-          "$ref": "#/components/responses/401"
+          $ref: '#/components/responses/401'
         '403':
-          "$ref": "#/components/responses/403"
+          $ref: '#/components/responses/403'
         '404':
-          "$ref": "#/components/responses/404"
-        '429':
-          "$ref": "#/components/responses/429"
+          $ref: '#/components/responses/404'
+        '405':
+          $ref: '#/components/responses/PackageMethodNotAllowed'
         '500':
-          "$ref": "#/components/responses/500"
+          $ref: '#/components/responses/500'
+    delete:
+      operationId: cancelPackageRequest
+      x-implementation-status: implemented
+      summary: Отменить заявку на пакет
+      tags:
+        - owner_or_admin
+      description: Отменяет только pending. Повтор отмены возвращает сохранённую заявку cancelled с 200. Статусы approved и rejected возвращают 409 conflict. Чужая или отсутствующая заявка возвращает 404.
+      security:
+        - CabinetIdentity: []
+      x-permission: owner_or_admin
+      parameters:
+        - $ref: '#/components/parameters/RequestID'
+        - $ref: '#/components/parameters/PackageRequestID'
+        - $ref: '#/components/parameters/CSRFToken'
+        - $ref: '#/components/parameters/AuthOrigin'
+      responses:
+        '200':
+          $ref: '#/components/responses/PackageRequest'
+        '400':
+          $ref: '#/components/responses/400'
+        '401':
+          $ref: '#/components/responses/401'
+        '403':
+          $ref: '#/components/responses/403'
+        '404':
+          $ref: '#/components/responses/404'
+        '405':
+          $ref: '#/components/responses/PackageMethodNotAllowed'
+        '409':
+          $ref: '#/components/responses/409'
+        '500':
+          $ref: '#/components/responses/500'
   "/api/v1/platform/package-requests/{id}":
     patch:
       operationId: decidePackageRequest
-      x-implementation-status: planned
-      summary: Ручное решение по пакету
+      x-maxBodyBytes: 4096
+      x-implementation-status: implemented
+      x-reject-unknown-query-parameters: true
+      summary: Принять ручное решение по заявке на пакет
       tags:
         - platform_package_manage
-      description: Только отдельное platform permission; owner компании его не имеет. pending → approved/rejected. Начисление и audit в одной транзакции; повтор не начисляет повторно. Основание задаётся SRE-028.
+      description: >
+        Отдельное право platform_package_manage проверяется в PostgreSQL для каждого запроса,
+        включая повтор. Компания определяется по заявке. Одобрение выдаёт сохранённый в заявке
+        объём обращений. Запись решения, начисление и аудит подтверждаются одной транзакцией.
+        Повтор ключа тем же пользователем с тем же ID и данными возвращает сохранённый результат.
+        Другой ID или данные с тем же ключом дают 409 idempotency_conflict. Новый ключ для
+        терминальной заявки даёт 409 conflict. Для запроса с действующим правом неизвестный ID
+        даёт 404, неверные данные или тело больше 4096 байт дают 400.
       security:
         - CabinetIdentity: []
       x-permission: platform_package_manage
       parameters:
         - $ref: '#/components/parameters/RequestID'
-        - in: path
-          name: id
-          required: true
-          schema:
-            maxLength: 80
-            minLength: 1
-            pattern: ^[A-Za-z0-9_-]+$
-            type: string
+        - $ref: '#/components/parameters/PackageRequestID'
         - $ref: '#/components/parameters/IdempotencyKey'
         - $ref: '#/components/parameters/CSRFToken'
         - $ref: '#/components/parameters/AuthOrigin'
-      responses:
-        '200':
-          "$ref": "#/components/responses/PackageRequest"
-        '400':
-          "$ref": "#/components/responses/400"
-        '401':
-          "$ref": "#/components/responses/401"
-        '403':
-          "$ref": "#/components/responses/403"
-        '404':
-          "$ref": "#/components/responses/404"
-        '429':
-          "$ref": "#/components/responses/429"
-        '500':
-          "$ref": "#/components/responses/500"
-        '409':
-          "$ref": "#/components/responses/409"
-        '422':
-          "$ref": "#/components/responses/422"
-        '503':
-          "$ref": "#/components/responses/503"
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              "$ref": "#/components/schemas/PackageDecision"
-            example:
-              status: approved
-              reason: Основание проверено оператором
+              $ref: '#/components/schemas/PackageDecision'
+      responses:
+        '200':
+          description: Сохранённый результат ручного решения по заявке.
+          headers:
+            X-Request-ID:
+              schema: {type: string}
+            Cache-Control:
+              required: true
+              schema: {type: string, enum: [no-store]}
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PackageDecisionResult'
+        '400':
+          $ref: '#/components/responses/400'
+        '401':
+          $ref: '#/components/responses/401'
+        '403':
+          $ref: '#/components/responses/403'
+        '404':
+          $ref: '#/components/responses/404'
+        '405':
+          $ref: '#/components/responses/PackageMethodNotAllowed'
+        '409':
+          $ref: '#/components/responses/409'
+        '500':
+          $ref: '#/components/responses/500'
   "/api/v1/support/tickets":
     post:
       operationId: createSupportTicket
@@ -4327,19 +4346,17 @@ components:
       properties:
         id:
           type: string
-          minLength: 1
-          maxLength: 80
-          pattern: "^[A-Za-z0-9_-]+$"
+          format: uuid
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
         name:
           type: string
           minLength: 1
-          maxLength: 100
         requests:
           type: integer
           format: int64
           minimum: 1
       example:
-        id: package_demo
+        id: 00000000-0000-4000-8000-000000000201
         name: Стартовый
         requests: 1000
     PackagePage:
@@ -4360,7 +4377,7 @@ components:
           nullable: true
       example:
         items:
-          - id: package_demo
+          - id: 00000000-0000-4000-8000-000000000201
             name: Стартовый
             requests: 1000
         next_cursor:
@@ -4372,6 +4389,8 @@ components:
         - remaining_requests
         - reserved_requests
         - expires_at
+        - allocations
+        - usage
       properties:
         account_id:
           type: string
@@ -4379,24 +4398,53 @@ components:
           maxLength: 80
           pattern: "^[A-Za-z0-9_-]+$"
         remaining_requests:
+          description: Остаток по действующим начислениям за вычетом удержанных и списанных обращений.
           type: integer
           format: int64
           minimum: 0
         reserved_requests:
+          description: Активные резервы компании, в том числе из истёкших начислений до завершения запроса или восстановления.
           type: integer
           format: int64
           minimum: 0
         expires_at:
+          description: Ближайший срок действующего временного начисления.
           type: string
           minLength: 1
           maxLength: 40
           format: date-time
           nullable: true
+        allocations:
+          type: object
+          additionalProperties: false
+          required: [active_count, active_requests]
+          properties:
+            active_count:
+              type: integer
+              format: int64
+              minimum: 0
+            active_requests:
+              description: Исходный объём действующих начислений.
+              type: integer
+              format: int64
+              minimum: 0
+        usage:
+          type: object
+          additionalProperties: false
+          required: [consumed_requests]
+          properties:
+            consumed_requests:
+              description: Все обращения компании в журнале расхода.
+              type: integer
+              format: int64
+              minimum: 0
       example:
         account_id: account_a
         remaining_requests: 100
         reserved_requests: 0
         expires_at:
+        allocations: {active_count: 1, active_requests: 100}
+        usage: {consumed_requests: 0}
     PackageRequestCreate:
       type: object
       additionalProperties: false
@@ -4405,30 +4453,39 @@ components:
       properties:
         package_id:
           type: string
-          minLength: 1
-          maxLength: 80
-          pattern: "^[A-Za-z0-9_-]+$"
+          format: uuid
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
       example:
-        package_id: package_demo
+        package_id: 00000000-0000-4000-8000-000000000201
     PackageRequest:
       type: object
       additionalProperties: false
       required:
         - id
         - package_id
+        - requests
         - status
+        - reason
         - created_at
       properties:
         id:
           type: string
-          minLength: 1
-          maxLength: 80
-          pattern: "^[A-Za-z0-9_-]+$"
+          format: uuid
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
         package_id:
           type: string
-          minLength: 1
-          maxLength: 80
-          pattern: "^[A-Za-z0-9_-]+$"
+          format: uuid
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        requests:
+          description: Размер пакета, сохранённый в момент подачи заявки.
+          type: integer
+          format: int64
+          minimum: 1
+        reason:
+          description: Безопасный код причины отклонения, если он сохранён.
+          type: string
+          nullable: true
+          enum: [order_unconfirmed, invalid_request, duplicate_request, null]
         status:
           type: string
           enum:
@@ -4442,9 +4499,11 @@ components:
           maxLength: 40
           format: date-time
       example:
-        id: package_request_a1
-        package_id: package_demo
+        id: 00000000-0000-4000-8000-000000000202
+        package_id: 00000000-0000-4000-8000-000000000201
+        requests: 1000
         status: pending
+        reason:
         created_at: '2026-10-22T12:00:00Z'
     PackageRequestPage:
       type: object
@@ -4464,30 +4523,123 @@ components:
           nullable: true
       example:
         items:
-          - id: package_request_a1
-            package_id: package_demo
+          - id: 00000000-0000-4000-8000-000000000202
+            package_id: 00000000-0000-4000-8000-000000000201
+            requests: 1000
             status: pending
+            reason:
             created_at: '2026-10-22T12:00:00Z'
         next_cursor:
     PackageDecision:
       type: object
       additionalProperties: false
-      required:
-        - status
-        - reason
+      required: [status]
       properties:
         status:
           type: string
-          enum:
-            - approved
-            - rejected
+          enum: [approved, rejected]
         reason:
           type: string
-          minLength: 1
-          maxLength: 500
+          enum: [order_unconfirmed, invalid_request, duplicate_request]
+        basis:
+          $ref: '#/components/schemas/PackageDecisionBasis'
+      oneOf:
+        - properties:
+            status: {enum: [approved]}
+          required: [basis]
+          not:
+            required: [reason]
+        - properties:
+            status: {enum: [rejected]}
+          required: [reason]
+          not:
+            required: [basis]
       example:
         status: approved
-        reason: Основание проверено оператором
+        basis: {kind: external_order, order_id: ORD-12345}
+    PackageDecisionBasis:
+      type: object
+      additionalProperties: false
+      required: [kind]
+      properties:
+        kind:
+          type: string
+          enum: [external_order, manual_grant]
+        order_id:
+          description: Безопасный ID заказа, подтверждённого вне приложения.
+          type: string
+          pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$'
+        service_code:
+          type: string
+          enum: [demo, support, correction]
+        reference_id:
+          description: UUID служебной записи с основанием для ручного начисления.
+          type: string
+          format: uuid
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      oneOf:
+        - properties:
+            kind: {enum: [external_order]}
+          required: [order_id]
+          not:
+            anyOf:
+              - required: [reference_id]
+              - required: [service_code]
+        - properties:
+            kind: {enum: [manual_grant]}
+          required: [service_code, reference_id]
+          not:
+            required: [order_id]
+      example:
+        kind: external_order
+        order_id: ORD-12345
+    PackageDecisionResult:
+      type: object
+      additionalProperties: false
+      required: [id, package_id, requests, status, reason, created_at, replayed]
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        package_id:
+          type: string
+          format: uuid
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        requests:
+          type: integer
+          format: int64
+          minimum: 1
+        status:
+          type: string
+          enum: [approved, rejected]
+        reason:
+          type: string
+          nullable: true
+          enum: [order_unconfirmed, invalid_request, duplicate_request, null]
+        created_at:
+          type: string
+          format: date-time
+          minLength: 1
+          maxLength: 40
+        replayed:
+          type: boolean
+          description: true при возврате результата ранее подтверждённой транзакции.
+      oneOf:
+        - properties:
+            status: {enum: [approved]}
+            reason: {type: string, nullable: true, enum: [null]}
+        - properties:
+            status: {enum: [rejected]}
+            reason: {type: string, enum: [order_unconfirmed, invalid_request, duplicate_request]}
+      example:
+        id: 00000000-0000-4000-8000-000000000202
+        package_id: 00000000-0000-4000-8000-000000000201
+        requests: 1000
+        status: approved
+        reason:
+        created_at: '2026-10-22T12:00:00Z'
+        replayed: false
     SupportTicketCreate:
       type: object
       additionalProperties: false
@@ -5198,7 +5350,7 @@ components:
         minLength: 1
         maxLength: 128
         pattern: "^[A-Za-z0-9_-]+$"
-      description: CRUD агентов повторяет проверку cookie-сессии и роли до SQL replay. Scope — account+actor+operation+resource; результат и ID исходные, конфликт payload — 409. PATCH включает If-Match в hash и проверяет replay до устаревшей revision. DELETE не требует If-Match; 202 Job pending означает durable cleanup request и tombstone в одной транзакции с аудитом, без запущенного worker; новый ключ для tombstone возвращает 404. Проектируемые бизнес-операции повторяются только после новой проверки прав. Для чата scope — доверенные account+agent+visitor/member+operation; conversation_id, текст message входят в SHA-256 значимого payload; серверные candidate ID и stream как способ доставки не меняют операцию. Тот же key/payload возвращает исходный operation ID, state и terminal result; другой payload — 409 idempotency_conflict. Незавершённая операция возвращает сохранённый state без повторной генерации; кабинетный HTTP для accepted/generating использует 202 ChatOperation и Retry-After. Создание кабинетного диалога повторяется в scope account+agent+member. Для остальных операций scope — account+actor+operation+resource. Срок хранения replay и правила списания, резервирования и возврата обращений требуют BE-029/SRE-027. Auth исключён. Первичная выдача widget session исключена; token-response replay не выполняется.
+      description: CRUD агентов повторяет проверку cookie-сессии и роли до SQL replay. Scope — account+actor+operation+resource; результат и ID исходные, конфликт payload — 409. PATCH включает If-Match в hash и проверяет replay до устаревшей revision. DELETE не требует If-Match; 202 Job pending означает durable cleanup request и tombstone в одной транзакции с аудитом, без запущенного worker; новый ключ для tombstone возвращает 404. Проектируемые бизнес-операции повторяются только после новой проверки прав. Для чата scope — доверенные account+agent+visitor/member+operation; conversation_id, текст message входят в SHA-256 значимого payload; серверные candidate ID и stream как способ доставки не меняют операцию. Тот же key/payload возвращает исходный operation ID, state и terminal result; другой payload — 409 idempotency_conflict. Незавершённая операция возвращает сохранённый state без повторной генерации; кабинетный HTTP для accepted/generating использует 202 ChatOperation и Retry-After. Создание кабинетного диалога повторяется в scope account+agent+member. Подача заявки на пакет использует account+actor. Для PATCH решения по заявке ключ уникален для пользователя на всём маршруте, включая разные заявки и компании; другой ID заявки или другие данные с тем же ключом дают 409 idempotency_conflict. Для остальных операций scope — account+actor+operation+resource. Срок хранения replay и правила списания, резервирования и возврата обращений требуют BE-029/SRE-027. Auth исключён. Первичная выдача widget session исключена; token-response replay не выполняется.
     IfMatch:
       name: If-Match
       in: header
@@ -5217,6 +5369,22 @@ components:
         minimum: 1
         maximum: 100
         default: 20
+    PackageRequestID:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+        pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    PackageCatalogCursor:
+      name: cursor
+      in: query
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 512
+      description: Непрозрачный курсор компании для каталога, отсортированного по UUID. Неверный курсор возвращает 400.
     Cursor:
       name: cursor
       in: query
@@ -5232,6 +5400,21 @@ components:
         Allow:
           required: true
           schema: {type: string, enum: ["GET, POST", "GET", "POST"]}
+        X-Request-ID:
+          schema: {type: string}
+        Cache-Control:
+          required: true
+          schema: {type: string, enum: [no-store]}
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/APIError'
+    PackageMethodNotAllowed:
+      description: Метод не поддерживается. HEAD возвращает пустое тело.
+      headers:
+        Allow:
+          required: true
+          schema: {type: string, enum: ["GET", "GET, POST", "GET, DELETE", "PATCH"]}
         X-Request-ID:
           schema: {type: string}
         Cache-Control:
@@ -6423,7 +6606,7 @@ components:
             success:
               value:
                 items:
-                  - id: package_demo
+                  - id: 00000000-0000-4000-8000-000000000201
                     name: Стартовый
                     requests: 1000
                 next_cursor:
@@ -6458,6 +6641,8 @@ components:
                 remaining_requests: 100
                 reserved_requests: 0
                 expires_at:
+                allocations: {active_count: 1, active_requests: 100}
+                usage: {consumed_requests: 0}
     PackageRequest:
       description: Успешно
       headers:
@@ -6481,9 +6666,11 @@ components:
           examples:
             success:
               value:
-                id: package_request_a1
-                package_id: package_demo
+                id: 00000000-0000-4000-8000-000000000202
+                package_id: 00000000-0000-4000-8000-000000000201
+                requests: 1000
                 status: pending
+                reason:
                 created_at: '2026-10-22T12:00:00Z'
     PackageRequestPage:
       description: Успешно
@@ -6509,9 +6696,11 @@ components:
             success:
               value:
                 items:
-                  - id: package_request_a1
-                    package_id: package_demo
+                  - id: 00000000-0000-4000-8000-000000000202
+                    package_id: 00000000-0000-4000-8000-000000000201
+                    requests: 1000
                     status: pending
+                    reason:
                     created_at: '2026-10-22T12:00:00Z'
                 next_cursor:
             empty:

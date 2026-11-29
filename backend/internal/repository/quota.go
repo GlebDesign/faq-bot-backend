@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"faqbot/backend/internal/db"
+	"faqbot/backend/internal/models"
 	"faqbot/backend/internal/service"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -17,7 +18,7 @@ type Quota struct{ pool *sql.DB }
 func NewQuota(pool *sql.DB) *Quota { return &Quota{pool: pool} }
 
 const availableAllocationsSQL = `
-	SELECT a.id, a.kind, a.granted_at, c.as_of,
+	SELECT a.id, a.kind, a.granted_at, c.as_of, a.expires_at, a.request_count,
 		   GREATEST(a.request_count - COALESCE(held.total, 0), 0) AS available
 	FROM quota_allocations a
 	LEFT JOIN (
@@ -38,6 +39,19 @@ func (q *Quota) Available(ctx context.Context, accountID string) (int64, error) 
 	var available int64
 	err := q.pool.QueryRowContext(ctx, quotaAvailableSQL, accountID).Scan(&available)
 	return available, db.WrapError("read available quota", err)
+}
+
+func (q *Quota) Balance(ctx context.Context, accountID string) (models.QuotaBalance, error) {
+	var out models.QuotaBalance
+	err := q.pool.QueryRowContext(ctx, `
+		WITH quota_clock AS (SELECT statement_timestamp() AS as_of)
+		SELECT COALESCE(SUM(available),0)::bigint,
+		       (SELECT count(*) FROM quota_reservations WHERE account_id=$1 AND state='active'),
+		       MIN(expires_at) FILTER (WHERE isfinite(expires_at)), COUNT(*), COALESCE(SUM(request_count),0)::bigint,
+		       (SELECT count(*) FROM quota_usage_events WHERE account_id=$1)
+		FROM (`+availableAllocationsSQL+`) a`, accountID).Scan(
+		&out.Available, &out.Reserved, &out.ExpiresAt, &out.AllocationCount, &out.Allocated, &out.Consumed)
+	return out, db.WrapError("read company quota balance", err)
 }
 
 func lockQuotaAccount(ctx context.Context, tx *sql.Tx, accountID string) error {

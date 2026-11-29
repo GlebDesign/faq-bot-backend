@@ -2,13 +2,8 @@ package service
 
 import (
 	"context"
-	"crypto/hmac"
-	"crypto/sha256"
 	"database/sql"
-	"encoding/base64"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 	"unicode/utf8"
 
@@ -39,19 +34,19 @@ func NewChat(pool *sql.DB, store ChatStore, cursorKey []byte) *Chat {
 }
 
 func (c *Chat) CreateConversation(ctx context.Context, s Scope, agent, key string) (models.Conversation, error) {
-	if err := s.authorizeAgents(); err != nil {
+	if err := s.authorizeOwnerOrAdmin(); err != nil {
 		return models.Conversation{}, err
 	}
 	if !auditUUID.MatchString(agent) {
 		return models.Conversation{}, ErrChatNotFound
 	}
-	if !validAgentKey(key) {
+	if !validIdempotencyKey(key) {
 		return models.Conversation{}, ErrInvalidChat
 	}
 	var out models.Conversation
 	err := c.write(ctx, func(ctx context.Context, tx *sql.Tx) error {
 		var err error
-		out, err = c.store.CreateConversation(ctx, tx, s.accountID, s.actorID, agent, agentID(), key)
+		out, err = c.store.CreateConversation(ctx, tx, s.accountID, s.actorID, agent, newUUID(), key)
 		return err
 	})
 	if err != nil {
@@ -61,18 +56,18 @@ func (c *Chat) CreateConversation(ctx context.Context, s Scope, agent, key strin
 }
 
 func (c *Chat) AcceptMessage(ctx context.Context, s Scope, agent, key, conversation, message string) (models.AIRequest, error) {
-	if err := s.authorizeAgents(); err != nil {
+	if err := s.authorizeOwnerOrAdmin(); err != nil {
 		return models.AIRequest{}, err
 	}
 	if !auditUUID.MatchString(agent) || !auditUUID.MatchString(conversation) {
 		return models.AIRequest{}, ErrChatNotFound
 	}
-	if !validAgentKey(key) || !utf8.ValidString(message) || strings.ContainsRune(message, 0) || strings.TrimSpace(message) == "" || utf8.RuneCountInString(message) > 4000 {
+	if !validIdempotencyKey(key) || !utf8.ValidString(message) || strings.ContainsRune(message, 0) || strings.TrimSpace(message) == "" || utf8.RuneCountInString(message) > 4000 {
 		return models.AIRequest{}, ErrInvalidChat
 	}
 	in := models.AIRequestInput{
-		ID: agentID(), AccountID: s.accountID, AgentID: agent, MemberID: s.actorID, Operation: "test_message",
-		IdempotencyKey: key, ConversationID: conversation, MessageID: agentID(), Message: message,
+		ID: newUUID(), AccountID: s.accountID, AgentID: agent, MemberID: s.actorID, Operation: "test_message",
+		IdempotencyKey: key, ConversationID: conversation, MessageID: newUUID(), Message: message,
 	}
 	var out models.AIRequest
 	err := c.write(ctx, func(ctx context.Context, tx *sql.Tx) error {
@@ -136,7 +131,7 @@ type chatCursor struct {
 }
 
 func (c *Chat) position(s Scope, page chatCursor, limit int, cursor string) (*models.ChatPosition, error) {
-	if err := s.authorizeAgents(); err != nil {
+	if err := s.authorizeOwnerOrAdmin(); err != nil {
 		return nil, err
 	}
 	if !auditUUID.MatchString(page.Parent) {
@@ -148,21 +143,8 @@ func (c *Chat) position(s Scope, page chatCursor, limit int, cursor string) (*mo
 	if cursor == "" {
 		return nil, nil
 	}
-	payloadPart, sigPart, ok := strings.Cut(cursor, ".")
-	if !ok {
-		return nil, ErrInvalidChat
-	}
-	encoding := base64.RawURLEncoding.Strict()
-	payload, err := encoding.DecodeString(payloadPart)
-	if err != nil {
-		return nil, ErrInvalidChat
-	}
-	sig, err := encoding.DecodeString(sigPart)
-	if err != nil || !hmac.Equal(sig, c.cursorMAC(payload)) {
-		return nil, ErrInvalidChat
-	}
 	var saved chatCursor
-	if json.Unmarshal(payload, &saved) != nil || saved.Account != page.Account || saved.Member != page.Member || saved.Resource != page.Resource ||
+	if !decodeSignedCursor(c.cursorKey, "chat-history-v1", cursor, &saved) || saved.Account != page.Account || saved.Member != page.Member || saved.Resource != page.Resource ||
 		saved.Parent != page.Parent || !auditUUID.MatchString(saved.Position.ID) || saved.Position.CreatedAt.IsZero() {
 		return nil, ErrInvalidChat
 	}
@@ -170,18 +152,5 @@ func (c *Chat) position(s Scope, page chatCursor, limit int, cursor string) (*mo
 }
 
 func (c *Chat) encodeCursor(page chatCursor) (*string, error) {
-	payload, err := json.Marshal(page)
-	if err != nil {
-		return nil, fmt.Errorf("encode chat cursor: %w", err)
-	}
-	encoding := base64.RawURLEncoding
-	out := encoding.EncodeToString(payload) + "." + encoding.EncodeToString(c.cursorMAC(payload))
-	return &out, nil
-}
-
-func (c *Chat) cursorMAC(payload []byte) []byte {
-	mac := hmac.New(sha256.New, c.cursorKey)
-	_, _ = mac.Write([]byte("chat-history-v1\x00"))
-	_, _ = mac.Write(payload)
-	return mac.Sum(nil)
+	return encodeSignedCursor(c.cursorKey, "chat-history-v1", page)
 }

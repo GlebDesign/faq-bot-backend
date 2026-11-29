@@ -145,6 +145,8 @@ func TestGoDTOsMatchSchemas(t *testing.T) {
 		reflect.TypeFor[PackageRequest](),
 		reflect.TypeFor[PackageRequestPage](),
 		reflect.TypeFor[PackageDecision](),
+		reflect.TypeFor[PackageDecisionBasis](),
+		reflect.TypeFor[PackageDecisionResult](),
 		reflect.TypeFor[AuditEvent](),
 		reflect.TypeFor[AuditPage](),
 		reflect.TypeFor[AgentCreate](),
@@ -209,22 +211,26 @@ func TestGoDTOsMatchSchemas(t *testing.T) {
 	for _, typ := range types {
 		t.Run(typ.Name(), func(t *testing.T) {
 			schema := doc.Components.Schemas[typ.Name()].Value
-			if typ.NumField() != len(schema.Properties) {
-				t.Fatal("field count differs from OpenAPI")
-			}
-			for i := 0; i < typ.NumField(); i++ {
-				field := typ.Field(i)
-				name := field.Tag.Get("json")
+			fields := 0
+			for _, field := range reflect.VisibleFields(typ) {
+				if field.Anonymous && field.Tag.Get("json") == "" {
+					continue
+				}
+				fields++
+				name, option, _ := strings.Cut(field.Tag.Get("json"), ",")
 				property := schema.Properties[name]
 				if property == nil {
 					t.Fatalf("unknown JSON field %s", name)
 				}
-				if strings.Contains(name, ",") {
+				if option != "" && option != "omitempty" {
 					t.Fatal("unexpected JSON option")
 				}
-				if (field.Type.Kind() == reflect.Pointer) != property.Value.Nullable {
+				if (field.Type.Kind() == reflect.Pointer) != (property.Value.Nullable || option == "omitempty" && property.Value.Type.Is("object")) {
 					t.Fatalf("%s nullability differs", name)
 				}
+			}
+			if fields != len(schema.Properties) {
+				t.Fatal("field count differs from OpenAPI")
 			}
 			data, err := json.Marshal(schema.Example)
 			if err != nil {

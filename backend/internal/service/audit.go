@@ -47,7 +47,7 @@ var auditActions = map[string]auditAction{
 	"widget.settings_updated": {"widget", "success"}, "widget.integration_enabled": {"widget", "success"},
 	"widget.integration_disabled": {"widget", "success"}, "widget.embed_code_viewed": {"widget", "success"},
 	"partner.key_created": {"partner", "success"}, "partner.key_rotated": {"partner", "success"}, "partner.key_revoked": {"partner", "success"},
-	"package.requested": {"package", "pending"}, "package.request_approved": {"package", "success"},
+	"package.requested": {"package", "pending"}, "package.request_cancelled": {"package", "success"}, "package.request_approved": {"package", "success"},
 	"package.request_rejected": {"package", "denied"}, "package.allocated": {"package", "success"},
 	"package.adjusted": {"package", "success"}, "package.refunded": {"package", "success"},
 	"support.ticket_created": {"support", "success"}, "support.ticket_status_changed": {"support", "success"},
@@ -197,7 +197,7 @@ func validAuditMetadataField(key string, value any) bool {
 		return isString && oneOf(s, "completed", "failed", "stale", "duplicate", "rejected")
 	case "denial_code":
 		return isString && oneOf(s, "unauthenticated", "forbidden", "tenant_mismatch", "quota_exceeded", "rate_limited", "invalid_state", "invalid_credentials", "suspicious_activity")
-	case "package_id", "integration_id", "job_id":
+	case "package_id", "integration_id", "job_id", "actor_account_id":
 		return isString && auditUUID.MatchString(s)
 	case "idempotency_key_hash":
 		return isString && auditHash.MatchString(s)

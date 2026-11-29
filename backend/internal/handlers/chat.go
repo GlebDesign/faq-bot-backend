@@ -56,7 +56,7 @@ func (h *ChatHandler) conversations(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method != http.MethodPost {
-		chatMethodNotAllowed(w, "GET, POST")
+		cabinetMethodNotAllowed(w, "GET, POST")
 		return
 	}
 	scope, err := h.scope(r, true)
@@ -79,7 +79,7 @@ func (h *ChatHandler) conversations(w http.ResponseWriter, r *http.Request) {
 
 func (h *ChatHandler) messages(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		chatMethodNotAllowed(w, "GET")
+		cabinetMethodNotAllowed(w, "GET")
 		return
 	}
 	h.history(w, r, false)
@@ -91,7 +91,7 @@ func (h *ChatHandler) history(w http.ResponseWriter, r *http.Request, conversati
 		writeChatError(w, err)
 		return
 	}
-	limit, cursor, err := chatPage(r.URL.RawQuery)
+	limit, cursor, err := cabinetPage(r.URL.RawQuery)
 	if err != nil {
 		writeChatError(w, err)
 		return
@@ -125,7 +125,7 @@ func (h *ChatHandler) history(w http.ResponseWriter, r *http.Request, conversati
 
 func (h *ChatHandler) acceptMessage(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		chatMethodNotAllowed(w, "POST")
+		cabinetMethodNotAllowed(w, "POST")
 		return
 	}
 	scope, err := h.scope(r, true)
@@ -217,21 +217,9 @@ func writeChatFailure(w http.ResponseWriter, op models.AIRequest) {
 }
 
 func (h *ChatHandler) scope(r *http.Request, mutation bool) (service.Scope, error) {
-	origin := r.Header.Get("Origin")
-	if len(r.Header.Values("Origin")) > 1 || ((mutation || origin != "") && origin != h.origin) || r.Header.Get("Sec-Fetch-Site") == "cross-site" {
-		return service.Scope{}, service.ErrForbidden
-	}
-	token := ""
-	if cookie, err := r.Cookie("faqbot_session"); err == nil {
-		token = cookie.Value
-	}
-	scope, csrf, err := h.sessions.Scope(r.Context(), token)
+	scope, err := cabinetScope(r, h.sessions, h.origin, mutation)
 	if err != nil || !mutation {
 		return scope, err
-	}
-	provided := r.Header.Get("X-CSRF-Token")
-	if len(r.Header.Values("X-CSRF-Token")) != 1 || provided == "" || subtle.ConstantTimeCompare([]byte(csrf), []byte(provided)) != 1 {
-		return service.Scope{}, service.ErrForbidden
 	}
 	if len(r.Header.Values("Idempotency-Key")) != 1 || r.URL.RawQuery != "" {
 		return service.Scope{}, service.ErrInvalidChat
@@ -239,7 +227,27 @@ func (h *ChatHandler) scope(r *http.Request, mutation bool) (service.Scope, erro
 	return scope, nil
 }
 
-func chatPage(raw string) (int, string, error) {
+func cabinetScope(r *http.Request, sessions CabinetSessions, trustedOrigin string, mutation bool) (service.Scope, error) {
+	origin := r.Header.Get("Origin")
+	if len(r.Header.Values("Origin")) > 1 || ((mutation || origin != "") && origin != trustedOrigin) || r.Header.Get("Sec-Fetch-Site") == "cross-site" {
+		return service.Scope{}, service.ErrForbidden
+	}
+	token := ""
+	if cookie, err := r.Cookie("faqbot_session"); err == nil {
+		token = cookie.Value
+	}
+	scope, csrf, err := sessions.Scope(r.Context(), token)
+	if err != nil || !mutation {
+		return scope, err
+	}
+	provided := r.Header.Get("X-CSRF-Token")
+	if len(r.Header.Values("X-CSRF-Token")) != 1 || provided == "" || subtle.ConstantTimeCompare([]byte(csrf), []byte(provided)) != 1 {
+		return service.Scope{}, service.ErrForbidden
+	}
+	return scope, nil
+}
+
+func cabinetPage(raw string) (int, string, error) {
 	query, err := url.ParseQuery(raw)
 	if err != nil {
 		return 0, "", service.ErrInvalidChat
@@ -318,7 +326,7 @@ func conversationDTO(c models.Conversation) dto.Conversation {
 	return dto.Conversation{ID: c.ID, AgentID: c.AgentID, CreatedAt: c.CreatedAt.UTC().Format(time.RFC3339Nano)}
 }
 
-func chatMethodNotAllowed(w http.ResponseWriter, allow string) {
+func cabinetMethodNotAllowed(w http.ResponseWriter, allow string) {
 	w.Header().Set("Allow", allow)
 	writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Метод не поддерживается")
 }

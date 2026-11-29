@@ -449,13 +449,15 @@
   {
     "name": "package.pending",
     "method": "GET",
-    "path": "/api/v1/package-requests/package_request_a1",
+    "path": "/api/v1/package-requests/00000000-0000-4000-8000-000000000202",
     "status": 200,
     "body": {
-      "id": "package_request_a1",
-      "package_id": "package_demo",
+      "id": "00000000-0000-4000-8000-000000000202",
+      "package_id": "00000000-0000-4000-8000-000000000201",
       "status": "pending",
-      "created_at": "2026-10-22T12:00:00Z"
+      "created_at": "2026-10-22T12:00:00Z",
+      "requests": 1000,
+      "reason": null
     },
     "headers": {
       "Cache-Control": "no-store"
@@ -465,13 +467,15 @@
   {
     "name": "package.approved",
     "method": "GET",
-    "path": "/api/v1/package-requests/package_request_a1",
+    "path": "/api/v1/package-requests/00000000-0000-4000-8000-000000000202",
     "status": 200,
     "body": {
-      "id": "package_request_a1",
-      "package_id": "package_demo",
+      "id": "00000000-0000-4000-8000-000000000202",
+      "package_id": "00000000-0000-4000-8000-000000000201",
       "status": "approved",
-      "created_at": "2026-10-22T12:00:00Z"
+      "created_at": "2026-10-22T12:00:00Z",
+      "requests": 1000,
+      "reason": null
     },
     "headers": {
       "Cache-Control": "no-store"
@@ -481,13 +485,15 @@
   {
     "name": "package.rejected",
     "method": "GET",
-    "path": "/api/v1/package-requests/package_request_a1",
+    "path": "/api/v1/package-requests/00000000-0000-4000-8000-000000000202",
     "status": 200,
     "body": {
-      "id": "package_request_a1",
-      "package_id": "package_demo",
+      "id": "00000000-0000-4000-8000-000000000202",
+      "package_id": "00000000-0000-4000-8000-000000000201",
       "status": "rejected",
-      "created_at": "2026-10-22T12:00:00Z"
+      "created_at": "2026-10-22T12:00:00Z",
+      "requests": 1000,
+      "reason": "order_unconfirmed"
     },
     "headers": {
       "Cache-Control": "no-store"
@@ -497,13 +503,15 @@
   {
     "name": "package.cancelled",
     "method": "GET",
-    "path": "/api/v1/package-requests/package_request_a1",
+    "path": "/api/v1/package-requests/00000000-0000-4000-8000-000000000202",
     "status": 200,
     "body": {
-      "id": "package_request_a1",
-      "package_id": "package_demo",
+      "id": "00000000-0000-4000-8000-000000000202",
+      "package_id": "00000000-0000-4000-8000-000000000201",
       "status": "cancelled",
-      "created_at": "2026-10-22T12:00:00Z"
+      "created_at": "2026-10-22T12:00:00Z",
+      "requests": 1000,
+      "reason": null
     },
     "headers": {
       "Cache-Control": "no-store"
@@ -951,7 +959,14 @@
       "account_id": "account_a",
       "remaining_requests": 0,
       "reserved_requests": 0,
-      "expires_at": null
+      "expires_at": null,
+      "allocations": {
+        "active_count": 0,
+        "active_requests": 0
+      },
+      "usage": {
+        "consumed_requests": 0
+      }
     },
     "headers": {
       "Cache-Control": "no-store"

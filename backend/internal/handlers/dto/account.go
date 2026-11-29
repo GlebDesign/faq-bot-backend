@@ -12,10 +12,21 @@ type PackagePage struct {
 }
 
 type Balance struct {
-	AccountID         string  `json:"account_id"`
-	RemainingRequests int64   `json:"remaining_requests"`
-	ReservedRequests  int64   `json:"reserved_requests"`
-	ExpiresAt         *string `json:"expires_at"`
+	AccountID         string            `json:"account_id"`
+	RemainingRequests int64             `json:"remaining_requests"`
+	ReservedRequests  int64             `json:"reserved_requests"`
+	ExpiresAt         *string           `json:"expires_at"`
+	Allocations       AllocationSummary `json:"allocations"`
+	Usage             UsageSummary      `json:"usage"`
+}
+
+type AllocationSummary struct {
+	ActiveCount    int64 `json:"active_count"`
+	ActiveRequests int64 `json:"active_requests"`
+}
+
+type UsageSummary struct {
+	ConsumedRequests int64 `json:"consumed_requests"`
 }
 
 type PackageRequestCreate struct {
@@ -23,10 +34,12 @@ type PackageRequestCreate struct {
 }
 
 type PackageRequest struct {
-	ID        string `json:"id"`
-	PackageID string `json:"package_id"`
-	Status    string `json:"status"`
-	CreatedAt string `json:"created_at"`
+	ID        string  `json:"id"`
+	PackageID string  `json:"package_id"`
+	Requests  int64   `json:"requests"`
+	Status    string  `json:"status"`
+	Reason    *string `json:"reason"`
+	CreatedAt string  `json:"created_at"`
 }
 
 type PackageRequestPage struct {
@@ -35,8 +48,21 @@ type PackageRequestPage struct {
 }
 
 type PackageDecision struct {
-	Status string `json:"status"`
-	Reason string `json:"reason"`
+	Status string                `json:"status"`
+	Reason string                `json:"reason,omitempty"`
+	Basis  *PackageDecisionBasis `json:"basis,omitempty"`
+}
+
+type PackageDecisionBasis struct {
+	Kind        string `json:"kind"`
+	OrderID     string `json:"order_id,omitempty"`
+	ServiceCode string `json:"service_code,omitempty"`
+	ReferenceID string `json:"reference_id,omitempty"`
+}
+
+type PackageDecisionResult struct {
+	PackageRequest
+	Replayed bool `json:"replayed"`
 }
 
 type AuditEvent struct {

@@ -127,6 +127,30 @@
       {
         "request": "decidePackageRequest.valid",
         "response": "decidePackageRequest.success"
+      },
+      {
+        "request": "getPackageRequest.valid",
+        "response": "getPackageRequest.approved"
+      },
+      {
+        "request": "getBalance.valid",
+        "response": "getBalance.after_approval"
+      },
+      {
+        "request": "decidePackageRequest.replay",
+        "response": "decidePackageRequest.replayed"
+      },
+      {
+        "request": "getPackageRequest.valid",
+        "response": "getPackageRequest.approved"
+      },
+      {
+        "request": "getBalance.valid",
+        "response": "getBalance.after_approval"
+      },
+      {
+        "request": "decidePackageRequest.changed_payload",
+        "response": "decidePackageRequest.conflict"
       }
     ],
     "links": [
@@ -161,6 +185,181 @@
         3,
         "response",
         "/body/status"
+      ],
+      [
+        3,
+        "response",
+        "/body/id",
+        6,
+        "response",
+        "/body/id"
+      ],
+      [
+        3,
+        "response",
+        "/body/requests",
+        6,
+        "response",
+        "/body/requests"
+      ],
+      [
+        3,
+        "request",
+        "/headers/Idempotency-Key",
+        6,
+        "request",
+        "/headers/Idempotency-Key"
+      ],
+      [
+        3,
+        "request",
+        "/headers/Idempotency-Key",
+        9,
+        "request",
+        "/headers/Idempotency-Key"
+      ],
+      [
+        3,
+        "response",
+        "/body/id",
+        4,
+        "response",
+        "/body/id"
+      ],
+      [
+        6,
+        "response",
+        "/body/id",
+        7,
+        "response",
+        "/body/id"
+      ],
+      [
+        3,
+        "response",
+        "/body/package_id",
+        4,
+        "response",
+        "/body/package_id"
+      ],
+      [
+        6,
+        "response",
+        "/body/package_id",
+        7,
+        "response",
+        "/body/package_id"
+      ],
+      [
+        3,
+        "response",
+        "/body/status",
+        4,
+        "response",
+        "/body/status"
+      ],
+      [
+        6,
+        "response",
+        "/body/status",
+        7,
+        "response",
+        "/body/status"
+      ],
+      [
+        3,
+        "response",
+        "/body/requests",
+        4,
+        "response",
+        "/body/requests"
+      ],
+      [
+        6,
+        "response",
+        "/body/requests",
+        7,
+        "response",
+        "/body/requests"
+      ],
+      [
+        3,
+        "response",
+        "/body/reason",
+        4,
+        "response",
+        "/body/reason"
+      ],
+      [
+        6,
+        "response",
+        "/body/reason",
+        7,
+        "response",
+        "/body/reason"
+      ],
+      [
+        3,
+        "response",
+        "/body/created_at",
+        4,
+        "response",
+        "/body/created_at"
+      ],
+      [
+        6,
+        "response",
+        "/body/created_at",
+        7,
+        "response",
+        "/body/created_at"
+      ],
+      [
+        5,
+        "response",
+        "/body",
+        8,
+        "response",
+        "/body"
+      ]
+    ]
+  },
+  {
+    "name": "tenant-package-cancellation",
+    "steps": [
+      {
+        "request": "createPackageRequest.valid",
+        "response": "createPackageRequest.success"
+      },
+      {
+        "request": "cancelPackageRequest.valid",
+        "response": "cancelPackageRequest.success"
+      }
+    ],
+    "links": [
+      [
+        0,
+        "response",
+        "/body/id",
+        1,
+        "response",
+        "/body/id"
+      ],
+      [
+        0,
+        "response",
+        "/body/requests",
+        1,
+        "response",
+        "/body/requests"
+      ],
+      [
+        0,
+        "response",
+        "/body/created_at",
+        1,
+        "response",
+        "/body/created_at"
       ]
     ]
   },
