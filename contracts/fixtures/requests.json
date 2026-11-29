@@ -1188,9 +1188,8 @@
     "path": "/api/v1/packages",
     "headers": {
       "X-Request-ID": "req_demo",
-      "Idempotency-Key": "op_demo_1",
-      "If-Match": "\"1\"",
-      "Content-Type": "application/json"
+      "Content-Type": "application/json",
+      "Cookie": "faqbot_session=fixture-cabinet"
     },
     "body": null,
     "valid": true
@@ -1201,9 +1200,8 @@
     "path": "/api/v1/packages?limit=101",
     "headers": {
       "X-Request-ID": "req_demo",
-      "Idempotency-Key": "op_demo_1",
-      "If-Match": "\"1\"",
-      "Content-Type": "application/json"
+      "Content-Type": "application/json",
+      "Cookie": "faqbot_session=fixture-cabinet"
     },
     "body": null,
     "valid": false
@@ -1214,9 +1212,8 @@
     "path": "/api/v1/packages/balance",
     "headers": {
       "X-Request-ID": "req_demo",
-      "Idempotency-Key": "op_demo_1",
-      "If-Match": "\"1\"",
-      "Content-Type": "application/json"
+      "Content-Type": "application/json",
+      "Cookie": "faqbot_session=fixture-cabinet"
     },
     "body": null,
     "valid": true
@@ -1228,14 +1225,13 @@
     "headers": {
       "X-Request-ID": "req_demo",
       "Idempotency-Key": "op_demo_1",
-      "If-Match": "\"1\"",
       "Content-Type": "application/json",
       "Cookie": "faqbot_session=fixture-cabinet",
       "X-CSRF-Token": "fixture-csrf",
       "Origin": "https://cabinet.example.invalid"
     },
     "body": {
-      "package_id": "package_demo"
+      "package_id": "00000000-0000-4000-8000-000000000201"
     },
     "valid": true
   },
@@ -1245,14 +1241,13 @@
     "path": "/api/v1/package-requests",
     "headers": {
       "X-Request-ID": "req_demo",
-      "If-Match": "\"1\"",
       "Content-Type": "application/json",
       "Cookie": "faqbot_session=fixture-cabinet",
       "X-CSRF-Token": "fixture-csrf",
       "Origin": "https://cabinet.example.invalid"
     },
     "body": {
-      "package_id": "package_demo"
+      "package_id": "00000000-0000-4000-8000-000000000201"
     },
     "valid": false
   },
@@ -1263,14 +1258,13 @@
     "headers": {
       "X-Request-ID": "req_demo",
       "Idempotency-Key": "op_demo_1",
-      "If-Match": "\"1\"",
       "Content-Type": "application/json",
       "Cookie": "faqbot_session=fixture-cabinet",
       "X-CSRF-Token": "fixture-csrf",
       "Origin": "https://cabinet.example.invalid"
     },
     "body": {
-      "package_id": "package_demo",
+      "package_id": "00000000-0000-4000-8000-000000000201",
       "account_id": "account_b"
     },
     "valid": false
@@ -1281,9 +1275,8 @@
     "path": "/api/v1/package-requests",
     "headers": {
       "X-Request-ID": "req_demo",
-      "Idempotency-Key": "op_demo_1",
-      "If-Match": "\"1\"",
-      "Content-Type": "application/json"
+      "Content-Type": "application/json",
+      "Cookie": "faqbot_session=fixture-cabinet"
     },
     "body": null,
     "valid": true
@@ -1294,9 +1287,8 @@
     "path": "/api/v1/package-requests?limit=101",
     "headers": {
       "X-Request-ID": "req_demo",
-      "Idempotency-Key": "op_demo_1",
-      "If-Match": "\"1\"",
-      "Content-Type": "application/json"
+      "Content-Type": "application/json",
+      "Cookie": "faqbot_session=fixture-cabinet"
     },
     "body": null,
     "valid": false
@@ -1304,12 +1296,24 @@
   {
     "name": "getPackageRequest.valid",
     "method": "GET",
-    "path": "/api/v1/package-requests/package_request_a1",
+    "path": "/api/v1/package-requests/00000000-0000-4000-8000-000000000202",
     "headers": {
       "X-Request-ID": "req_demo",
-      "Idempotency-Key": "op_demo_1",
-      "If-Match": "\"1\"",
-      "Content-Type": "application/json"
+      "Content-Type": "application/json",
+      "Cookie": "faqbot_session=fixture-cabinet"
+    },
+    "body": null,
+    "valid": true
+  },
+  {
+    "name": "cancelPackageRequest.valid",
+    "method": "DELETE",
+    "path": "/api/v1/package-requests/00000000-0000-4000-8000-000000000202",
+    "headers": {
+      "X-Request-ID": "req_demo",
+      "Cookie": "faqbot_session=fixture-cabinet",
+      "X-CSRF-Token": "fixture-csrf",
+      "Origin": "https://cabinet.example.invalid"
     },
     "body": null,
     "valid": true
@@ -1317,57 +1321,185 @@
   {
     "name": "decidePackageRequest.valid",
     "method": "PATCH",
-    "path": "/api/v1/platform/package-requests/package_request_a1",
+    "path": "/api/v1/platform/package-requests/00000000-0000-4000-8000-000000000202",
     "headers": {
       "X-Request-ID": "req_demo",
       "Idempotency-Key": "op_demo_1",
-      "If-Match": "\"1\"",
       "Content-Type": "application/json",
-      "Cookie": "faqbot_session=fixture-cabinet",
+      "Cookie": "faqbot_session=fixture-platform-operator",
       "X-CSRF-Token": "fixture-csrf",
       "Origin": "https://cabinet.example.invalid"
     },
     "body": {
       "status": "approved",
-      "reason": "Основание проверено оператором"
+      "basis": {
+        "kind": "external_order",
+        "order_id": "ORD-12345"
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "decidePackageRequest.free_text_reason",
+    "method": "PATCH",
+    "path": "/api/v1/platform/package-requests/00000000-0000-4000-8000-000000000202",
+    "headers": {
+      "X-Request-ID": "req_demo",
+      "Idempotency-Key": "op_reason",
+      "Content-Type": "application/json",
+      "Cookie": "faqbot_session=fixture-platform-operator",
+      "X-CSRF-Token": "fixture-csrf",
+      "Origin": "https://cabinet.example.invalid"
+    },
+    "body": {
+      "status": "rejected",
+      "reason": "Заказ не подтверждён"
+    },
+    "valid": false
+  },
+  {
+    "name": "decidePackageRequest.unsafe_basis",
+    "method": "PATCH",
+    "path": "/api/v1/platform/package-requests/00000000-0000-4000-8000-000000000202",
+    "headers": {
+      "X-Request-ID": "req_demo",
+      "Idempotency-Key": "op_unsafe",
+      "Content-Type": "application/json",
+      "Cookie": "faqbot_session=fixture-platform-operator",
+      "X-CSRF-Token": "fixture-csrf",
+      "Origin": "https://cabinet.example.invalid"
+    },
+    "body": {
+      "status": "approved",
+      "basis": {
+        "kind": "external_order",
+        "order_id": "user@example.invalid"
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "decidePackageRequest.rejected",
+    "method": "PATCH",
+    "path": "/api/v1/platform/package-requests/00000000-0000-4000-8000-000000000202",
+    "headers": {
+      "X-Request-ID": "req_demo",
+      "Idempotency-Key": "op_reject",
+      "Content-Type": "application/json",
+      "Cookie": "faqbot_session=fixture-platform-operator",
+      "X-CSRF-Token": "fixture-csrf",
+      "Origin": "https://cabinet.example.invalid"
+    },
+    "body": {
+      "status": "rejected",
+      "reason": "order_unconfirmed"
+    },
+    "valid": true
+  },
+  {
+    "name": "decidePackageRequest.manual_grant",
+    "method": "PATCH",
+    "path": "/api/v1/platform/package-requests/00000000-0000-4000-8000-000000000202",
+    "headers": {
+      "X-Request-ID": "req_demo",
+      "Idempotency-Key": "op_manual",
+      "Content-Type": "application/json",
+      "Cookie": "faqbot_session=fixture-platform-operator",
+      "X-CSRF-Token": "fixture-csrf",
+      "Origin": "https://cabinet.example.invalid"
+    },
+    "body": {
+      "status": "approved",
+      "basis": {
+        "kind": "manual_grant",
+        "service_code": "demo",
+        "reference_id": "00000000-0000-4000-8000-000000000241"
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "decidePackageRequest.changed_payload",
+    "method": "PATCH",
+    "path": "/api/v1/platform/package-requests/00000000-0000-4000-8000-000000000202",
+    "headers": {
+      "X-Request-ID": "req_demo",
+      "Idempotency-Key": "op_demo_1",
+      "Content-Type": "application/json",
+      "Cookie": "faqbot_session=fixture-platform-operator",
+      "X-CSRF-Token": "fixture-csrf",
+      "Origin": "https://cabinet.example.invalid"
+    },
+    "body": {
+      "status": "approved",
+      "basis": {
+        "kind": "manual_grant",
+        "service_code": "demo",
+        "reference_id": "00000000-0000-4000-8000-000000000241"
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "decidePackageRequest.replay",
+    "method": "PATCH",
+    "path": "/api/v1/platform/package-requests/00000000-0000-4000-8000-000000000202",
+    "headers": {
+      "X-Request-ID": "req_demo",
+      "Idempotency-Key": "op_demo_1",
+      "Content-Type": "application/json",
+      "Cookie": "faqbot_session=fixture-platform-operator",
+      "X-CSRF-Token": "fixture-csrf",
+      "Origin": "https://cabinet.example.invalid"
+    },
+    "body": {
+      "status": "approved",
+      "basis": {
+        "kind": "external_order",
+        "order_id": "ORD-12345"
+      }
     },
     "valid": true
   },
   {
     "name": "decidePackageRequest.missing_idempotency",
     "method": "PATCH",
-    "path": "/api/v1/platform/package-requests/package_request_a1",
+    "path": "/api/v1/platform/package-requests/00000000-0000-4000-8000-000000000202",
     "headers": {
       "X-Request-ID": "req_demo",
-      "If-Match": "\"1\"",
       "Content-Type": "application/json",
-      "Cookie": "faqbot_session=fixture-cabinet",
+      "Cookie": "faqbot_session=fixture-platform-operator",
       "X-CSRF-Token": "fixture-csrf",
       "Origin": "https://cabinet.example.invalid"
     },
     "body": {
       "status": "approved",
-      "reason": "Основание проверено оператором"
+      "basis": {
+        "kind": "external_order",
+        "order_id": "ORD-12345"
+      }
     },
     "valid": false
   },
   {
     "name": "decidePackageRequest.forged_account",
     "method": "PATCH",
-    "path": "/api/v1/platform/package-requests/package_request_a1",
+    "path": "/api/v1/platform/package-requests/00000000-0000-4000-8000-000000000202",
     "headers": {
       "X-Request-ID": "req_demo",
       "Idempotency-Key": "op_demo_1",
-      "If-Match": "\"1\"",
       "Content-Type": "application/json",
-      "Cookie": "faqbot_session=fixture-cabinet",
+      "Cookie": "faqbot_session=fixture-platform-operator",
       "X-CSRF-Token": "fixture-csrf",
       "Origin": "https://cabinet.example.invalid"
     },
     "body": {
       "status": "approved",
-      "reason": "Основание проверено оператором",
-      "account_id": "account_b"
+      "basis": {
+        "kind": "external_order",
+        "order_id": "ORD-12345"
+      },
+      "account_id": "00000000-0000-4000-8000-000000000249"
     },
     "valid": false
   },

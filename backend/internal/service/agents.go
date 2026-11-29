@@ -36,7 +36,7 @@ type AgentStore interface {
 	Complete(context.Context, *sql.Tx, models.AgentOperation) error
 }
 
-type AgentAudit interface {
+type AuditWriter interface {
 	WriteInTx(context.Context, *sql.Tx, models.AuditActor, models.AuditEvent) error
 }
 
@@ -47,16 +47,16 @@ type AgentCleanup interface {
 type Agents struct {
 	pool      *sql.DB
 	store     AgentStore
-	audit     AgentAudit
+	audit     AuditWriter
 	cleanup   AgentCleanup
 	cursorKey []byte
 }
 
-func NewAgents(pool *sql.DB, store AgentStore, audit AgentAudit, cleanup AgentCleanup, cursorKey []byte) *Agents {
+func NewAgents(pool *sql.DB, store AgentStore, audit AuditWriter, cleanup AgentCleanup, cursorKey []byte) *Agents {
 	return &Agents{pool: pool, store: store, audit: audit, cleanup: cleanup, cursorKey: append([]byte(nil), cursorKey...)}
 }
 
-func agentID() string {
+func newUUID() string {
 	var b [16]byte
 	_, _ = rand.Read(b[:])
 	b[6] = (b[6] & 15) | 64
@@ -69,7 +69,7 @@ func validAgent(in models.AgentInput) bool {
 	return utf8.ValidString(in.Name) && utf8.ValidString(in.Website) && utf8.ValidString(in.Description) && !strings.ContainsRune(in.Name, 0) && !strings.ContainsRune(in.Website, 0) && !strings.ContainsRune(in.Description, 0) && strings.TrimSpace(in.Name) != "" && utf8.RuneCountInString(in.Name) <= 100
 }
 
-func validAgentKey(key string) bool {
+func validIdempotencyKey(key string) bool {
 	if len(key) < 1 || len(key) > 128 {
 		return false
 	}
@@ -82,7 +82,7 @@ func validAgentKey(key string) bool {
 }
 
 func (a *Agents) Get(ctx context.Context, s Scope, id string) (models.Agent, error) {
-	if err := s.authorizeAgents(); err != nil {
+	if err := s.authorizeOwnerOrAdmin(); err != nil {
 		return models.Agent{}, err
 	}
 	if !auditUUID.MatchString(id) {
@@ -99,7 +99,7 @@ type agentCursor struct {
 }
 
 func (a *Agents) List(ctx context.Context, s Scope, limit int, cursor string) ([]models.Agent, *string, error) {
-	if err := s.authorizeAgents(); err != nil {
+	if err := s.authorizeOwnerOrAdmin(); err != nil {
 		return nil, nil, err
 	}
 	if limit < 1 || limit > 100 {
@@ -169,10 +169,10 @@ func (a *Agents) Delete(ctx context.Context, s Scope, id, key, requestID string)
 func (a *Agents) mutate(ctx context.Context, s Scope, operation, id, key, requestID string, in models.AgentInput, revision int64) (models.Agent, models.AgentCleanup, error) {
 	var agent models.Agent
 	var job models.AgentCleanup
-	if err := s.authorizeAgents(); err != nil {
+	if err := s.authorizeOwnerOrAdmin(); err != nil {
 		return agent, job, err
 	}
-	if !validAgentKey(key) || operation != "delete" && !validAgent(in) || operation == "update" && revision < 1 {
+	if !validIdempotencyKey(key) || operation != "delete" && !validAgent(in) || operation == "update" && revision < 1 {
 		return agent, job, ErrInvalidAgent
 	}
 	if operation != "create" && !auditUUID.MatchString(id) {
@@ -187,7 +187,7 @@ func (a *Agents) mutate(ctx context.Context, s Scope, operation, id, key, reques
 	}
 	hash := sha256.Sum256(payload)
 	keyHash := sha256.Sum256([]byte(key))
-	candidate := models.AgentOperation{ID: agentID(), AccountID: s.accountID, ActorID: s.actorID, Operation: operation, Resource: id, KeyHash: keyHash[:], PayloadHash: hash[:]}
+	candidate := models.AgentOperation{ID: newUUID(), AccountID: s.accountID, ActorID: s.actorID, Operation: operation, Resource: id, KeyHash: keyHash[:], PayloadHash: hash[:]}
 	err = db.WithTx(ctx, a.pool, func(ctx context.Context, tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, "SET TRANSACTION ISOLATION LEVEL READ COMMITTED"); err != nil {
 			return db.WrapError("set agent operation isolation", err)
@@ -210,7 +210,7 @@ func (a *Agents) mutate(ctx context.Context, s Scope, operation, id, key, reques
 		fields := []string{}
 		switch operation {
 		case "create":
-			agent, err = a.store.Create(ctx, tx, models.Agent{ID: agentID(), AccountID: s.accountID, PublicID: rand.Text(), Name: in.Name, Website: in.Website, Description: in.Description})
+			agent, err = a.store.Create(ctx, tx, models.Agent{ID: newUUID(), AccountID: s.accountID, PublicID: rand.Text(), Name: in.Name, Website: in.Website, Description: in.Description})
 			fields = []string{"name", "website", "description"}
 		case "update":
 			agent, err = a.store.Get(ctx, tx, s.accountID, id, true)

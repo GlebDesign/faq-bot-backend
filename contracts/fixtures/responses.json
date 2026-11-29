@@ -1729,7 +1729,7 @@
     "body": {
       "items": [
         {
-          "id": "package_demo",
+          "id": "00000000-0000-4000-8000-000000000201",
           "name": "Стартовый",
           "requests": 1000
         }
@@ -1790,7 +1790,36 @@
       "account_id": "account_a",
       "remaining_requests": 100,
       "reserved_requests": 0,
-      "expires_at": null
+      "expires_at": null,
+      "allocations": {
+        "active_count": 1,
+        "active_requests": 100
+      },
+      "usage": {
+        "consumed_requests": 0
+      }
+    },
+    "headers": {
+      "Cache-Control": "no-store"
+    }
+  },
+  {
+    "name": "getBalance.after_approval",
+    "method": "GET",
+    "path": "/api/v1/packages/balance",
+    "status": 200,
+    "body": {
+      "account_id": "account_a",
+      "remaining_requests": 1100,
+      "reserved_requests": 0,
+      "expires_at": null,
+      "allocations": {
+        "active_count": 2,
+        "active_requests": 1100
+      },
+      "usage": {
+        "consumed_requests": 0
+      }
     },
     "headers": {
       "Cache-Control": "no-store"
@@ -1830,10 +1859,12 @@
     "path": "/api/v1/package-requests",
     "status": 201,
     "body": {
-      "id": "package_request_a1",
-      "package_id": "package_demo",
+      "id": "00000000-0000-4000-8000-000000000202",
+      "package_id": "00000000-0000-4000-8000-000000000201",
       "status": "pending",
-      "created_at": "2026-10-22T12:00:00Z"
+      "created_at": "2026-10-22T12:00:00Z",
+      "requests": 1000,
+      "reason": null
     },
     "headers": {
       "Cache-Control": "no-store"
@@ -1875,10 +1906,12 @@
     "body": {
       "items": [
         {
-          "id": "package_request_a1",
-          "package_id": "package_demo",
+          "id": "00000000-0000-4000-8000-000000000202",
+          "package_id": "00000000-0000-4000-8000-000000000201",
           "status": "pending",
-          "created_at": "2026-10-22T12:00:00Z"
+          "created_at": "2026-10-22T12:00:00Z",
+          "requests": 1000,
+          "reason": null
         }
       ],
       "next_cursor": null
@@ -1931,13 +1964,32 @@
   {
     "name": "getPackageRequest.success",
     "method": "GET",
-    "path": "/api/v1/package-requests/package_request_a1",
+    "path": "/api/v1/package-requests/00000000-0000-4000-8000-000000000202",
     "status": 200,
     "body": {
-      "id": "package_request_a1",
-      "package_id": "package_demo",
+      "id": "00000000-0000-4000-8000-000000000202",
+      "package_id": "00000000-0000-4000-8000-000000000201",
       "status": "pending",
-      "created_at": "2026-10-22T12:00:00Z"
+      "created_at": "2026-10-22T12:00:00Z",
+      "requests": 1000,
+      "reason": null
+    },
+    "headers": {
+      "Cache-Control": "no-store"
+    }
+  },
+  {
+    "name": "getPackageRequest.approved",
+    "method": "GET",
+    "path": "/api/v1/package-requests/00000000-0000-4000-8000-000000000202",
+    "status": 200,
+    "body": {
+      "id": "00000000-0000-4000-8000-000000000202",
+      "package_id": "00000000-0000-4000-8000-000000000201",
+      "status": "approved",
+      "created_at": "2026-10-22T12:00:00Z",
+      "requests": 1000,
+      "reason": null
     },
     "headers": {
       "Cache-Control": "no-store"
@@ -1946,7 +1998,7 @@
   {
     "name": "getPackageRequest.forbidden",
     "method": "GET",
-    "path": "/api/v1/package-requests/package_request_a1",
+    "path": "/api/v1/package-requests/00000000-0000-4000-8000-000000000202",
     "status": 403,
     "body": {
       "code": "forbidden",
@@ -1960,7 +2012,7 @@
   {
     "name": "getPackageRequest.failure",
     "method": "GET",
-    "path": "/api/v1/package-requests/package_request_a1",
+    "path": "/api/v1/package-requests/00000000-0000-4000-8000-000000000202",
     "status": 500,
     "body": {
       "code": "internal_error",
@@ -1972,15 +2024,127 @@
     }
   },
   {
-    "name": "decidePackageRequest.success",
-    "method": "PATCH",
-    "path": "/api/v1/platform/package-requests/package_request_a1",
+    "name": "cancelPackageRequest.success",
+    "method": "DELETE",
+    "path": "/api/v1/package-requests/00000000-0000-4000-8000-000000000202",
     "status": 200,
     "body": {
-      "id": "package_request_a1",
-      "package_id": "package_demo",
+      "id": "00000000-0000-4000-8000-000000000202",
+      "package_id": "00000000-0000-4000-8000-000000000201",
+      "status": "cancelled",
+      "created_at": "2026-10-22T12:00:00Z",
+      "requests": 1000,
+      "reason": null
+    },
+    "headers": {
+      "Cache-Control": "no-store"
+    }
+  },
+  {
+    "name": "cancelPackageRequest.conflict",
+    "method": "DELETE",
+    "path": "/api/v1/package-requests/00000000-0000-4000-8000-000000000202",
+    "status": 409,
+    "body": {
+      "code": "conflict",
+      "message": "Заявку нельзя отменить",
+      "request_id": "req_demo"
+    },
+    "headers": {
+      "Cache-Control": "no-store"
+    }
+  },
+  {
+    "name": "createPackageRequest.conflict",
+    "method": "POST",
+    "path": "/api/v1/package-requests",
+    "status": 409,
+    "body": {
+      "code": "idempotency_conflict",
+      "message": "Ключ операции уже использован",
+      "request_id": "req_demo"
+    },
+    "headers": {
+      "Cache-Control": "no-store"
+    }
+  },
+  {
+    "name": "createPackageRequest.unavailable",
+    "method": "POST",
+    "path": "/api/v1/package-requests",
+    "status": 404,
+    "body": {
+      "code": "not_found",
+      "message": "Ресурс не найден",
+      "request_id": "req_demo"
+    },
+    "headers": {
+      "Cache-Control": "no-store"
+    }
+  },
+  {
+    "name": "decidePackageRequest.success",
+    "method": "PATCH",
+    "path": "/api/v1/platform/package-requests/00000000-0000-4000-8000-000000000202",
+    "status": 200,
+    "body": {
+      "id": "00000000-0000-4000-8000-000000000202",
+      "package_id": "00000000-0000-4000-8000-000000000201",
       "status": "approved",
-      "created_at": "2026-10-22T12:00:00Z"
+      "created_at": "2026-10-22T12:00:00Z",
+      "requests": 1000,
+      "reason": null,
+      "replayed": false
+    },
+    "headers": {
+      "Cache-Control": "no-store"
+    }
+  },
+  {
+    "name": "decidePackageRequest.conflict",
+    "method": "PATCH",
+    "path": "/api/v1/platform/package-requests/00000000-0000-4000-8000-000000000202",
+    "status": 409,
+    "body": {
+      "code": "idempotency_conflict",
+      "message": "Ключ операции уже использован",
+      "request_id": "req_demo"
+    },
+    "headers": {
+      "Cache-Control": "no-store"
+    }
+  },
+  {
+    "name": "decidePackageRequest.rejected",
+    "method": "PATCH",
+    "path": "/api/v1/platform/package-requests/00000000-0000-4000-8000-000000000202",
+    "status": 200,
+    "body": {
+      "id": "00000000-0000-4000-8000-000000000202",
+      "package_id": "00000000-0000-4000-8000-000000000201",
+      "status": "rejected",
+      "created_at": "2026-10-22T12:00:00Z",
+      "requests": 1000,
+      "reason": "order_unconfirmed",
+      "replayed": false
+    },
+    "headers": {
+      "Cache-Control": "no-store"
+    }
+  },
+  {
+    "name": "decidePackageRequest.replayed",
+    "method": "PATCH",
+    "path": "/api/v1/platform/package-requests/00000000-0000-4000-8000-000000000202",
+    "status": 200,
+    "body": {
+      "id": "00000000-0000-4000-8000-000000000202",
+      "package_id": "00000000-0000-4000-8000-000000000201",
+      "status": "approved",
+      "created_at": "2026-10-22T12:00:00Z",
+      "requests": 1000,
+      "reason": null,
+      "replayed": true
     },
     "headers": {
       "Cache-Control": "no-store"
@@ -1989,7 +2153,7 @@
   {
     "name": "decidePackageRequest.forbidden",
     "method": "PATCH",
-    "path": "/api/v1/platform/package-requests/package_request_a1",
+    "path": "/api/v1/platform/package-requests/00000000-0000-4000-8000-000000000202",
     "status": 403,
     "body": {
       "code": "forbidden",
@@ -2003,7 +2167,7 @@
   {
     "name": "decidePackageRequest.failure",
     "method": "PATCH",
-    "path": "/api/v1/platform/package-requests/package_request_a1",
+    "path": "/api/v1/platform/package-requests/00000000-0000-4000-8000-000000000202",
     "status": 500,
     "body": {
       "code": "internal_error",

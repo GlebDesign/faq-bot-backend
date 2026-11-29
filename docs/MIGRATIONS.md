@@ -4,13 +4,15 @@ API не создаёт таблицы при старте. Изменения �
 `cmd/migrate` на golang-migrate v4. В [каталоге SQL](../backend/migrations)
 находятся пары `000001_identity`, `000002_audit`, `000003_agents`,
 `000004_conversations`, `000005_agent_operations`, `000006_trial_bootstrap`,
-`000007_chat_conversation_keys` и `000008_quota_foundation`
+`000007_chat_conversation_keys`, `000008_quota_foundation`,
+`000009_package_requests` и `000010_package_decisions`
 (`up.sql`/`down.sql`). Нужен PostgreSQL 15+ для `UNIQUE NULLS NOT DISTINCT`
 в миграции 4; локальные проверки выполняются на 18.3.
 Миграция 1 создаёт users/accounts/account_members/sessions, 2 — audit_events,
 3–5 — агентов, диалоги, replay и cleanup requests, 6 — trial_bootstrap_intents,
 7 — ключи повторного создания кабинетного диалога, 8 — пакеты, начисления, резервы
-и расход обращений. Текущая версия схемы — 8.
+и расход обращений, 9 — заявки компаний и срок доступности пакетов,
+10 — ручные решения и полномочие платформы. Текущая версия схемы — 10.
 Runner не применяет файлы с номером ниже уже установленной версии. Если версия 6
 ранее накатывалась из отдельной ветки без версий 3–5, остановить установку и
 сверить фактическую схему с историей. Обычный повтор runner не добавит пропущенные
@@ -80,7 +82,7 @@ psql "$MIGRATOR_DATABASE_URL" -v ON_ERROR_STOP=1
 SELECT to_regclass('public.schema_migrations') AS history;
 SELECT tablename, tableowner FROM pg_tables
 WHERE schemaname='public'
-  AND tablename IN ('schema_migrations','users','accounts','account_members','sessions','audit_events','agents','conversations','messages','message_sources','ai_requests','agent_operations','agent_cleanup_requests','trial_bootstrap_intents','quota_packages','quota_allocations','quota_reservations','quota_usage_events')
+  AND tablename IN ('schema_migrations','users','accounts','account_members','sessions','audit_events','agents','conversations','messages','message_sources','ai_requests','agent_operations','agent_cleanup_requests','trial_bootstrap_intents','quota_packages','quota_allocations','quota_reservations','quota_usage_events','package_requests','platform_package_managers','package_request_decisions')
 ORDER BY tablename;
 ```
 
@@ -92,9 +94,9 @@ runner поверх них. Если history не NULL, отдельно вып�
 SELECT version, dirty FROM public.schema_migrations;
 ```
 
-Версии 1–7 с dirty=false допускают обновление до 8 после сверки фактической
-схемы и исторических файлов. Чистая версия 8 допускает повтор того же каталога.
-Dirty=true или версия выше 8 требуют остановки и проверки
+Версии 1–9 с dirty=false допускают обновление до 10 после сверки фактической
+схемы и исторических файлов. Чистая версия 10 допускает повтор того же каталога.
+Dirty=true или версия выше 10 требуют остановки и проверки
 по разделу ошибок. Пустая history допускается только при отсутствии таблиц
 приложения. Существующую схему сверить с применёнными миграциями до продолжения.
 
@@ -135,8 +137,8 @@ env -u SUPABASE_URL -u SUPABASE_KEY -u AUTH_ORIGIN -u AUTH_ALLOW_INSECURE_HTTP -
 
 Ожидаются exit code 0 и JSON-лог `migrations are up to date`.
 Runner вызывает `Up()` и применяет все ожидающие миграции из указанного каталога.
-На пустой БД это 000001–000008, на версии 2 — 000003–000008, на версии 7 —
-000008. При чистой версии 8 повтор не меняет схему. Не подменять каталог неполным
+На пустой БД это 000001–000010, на версии 2 — 000003–000010, на версии 9 —
+000010. При чистой версии 10 повтор не меняет схему. Не подменять каталог неполным
 набором SQL ради выбора одной миграции. Повторный запуск
 той же команды допустим: уже применённая миграция повторно не выполняется.
 
@@ -176,7 +178,7 @@ psql "$MIGRATOR_DATABASE_URL" -v ON_ERROR_STOP=1
 ```sql
 SELECT version, dirty FROM public.schema_migrations;
 SELECT name, to_regclass('public.' || name) AS actual_table
-FROM (VALUES ('users'), ('accounts'), ('account_members'), ('sessions'), ('audit_events'), ('agents'), ('conversations'), ('messages'), ('message_sources'), ('ai_requests'), ('agent_operations'), ('agent_cleanup_requests'), ('trial_bootstrap_intents'), ('quota_packages'), ('quota_allocations'), ('quota_reservations'), ('quota_usage_events')) AS t(name);
+FROM (VALUES ('users'), ('accounts'), ('account_members'), ('sessions'), ('audit_events'), ('agents'), ('conversations'), ('messages'), ('message_sources'), ('ai_requests'), ('agent_operations'), ('agent_cleanup_requests'), ('trial_bootstrap_intents'), ('quota_packages'), ('quota_allocations'), ('quota_reservations'), ('quota_usage_events'), ('package_requests'), ('platform_package_managers'), ('package_request_decisions')) AS t(name);
 SELECT to_regclass('public.sessions_expiry_idx') AS expiry_index,
        to_regclass('public.conversations_member_create_key_idx') AS conversation_key_index;
 SELECT indexname, indexdef FROM pg_indexes
@@ -186,11 +188,11 @@ FROM pg_constraint WHERE conrelid='public.audit_events'::regclass
 ORDER BY conname;
 SELECT tablename, tableowner FROM pg_tables
 WHERE schemaname='public'
-  AND tablename IN ('schema_migrations','users','accounts','account_members','sessions','audit_events','agents','conversations','messages','message_sources','ai_requests','agent_operations','agent_cleanup_requests','trial_bootstrap_intents','quota_packages','quota_allocations','quota_reservations','quota_usage_events')
+  AND tablename IN ('schema_migrations','users','accounts','account_members','sessions','audit_events','agents','conversations','messages','message_sources','ai_requests','agent_operations','agent_cleanup_requests','trial_bootstrap_intents','quota_packages','quota_allocations','quota_reservations','quota_usage_events','package_requests','platform_package_managers','package_request_decisions')
 ORDER BY tablename;
 ```
 
-Ожидаются одна строка `version=8, dirty=false`, семнадцать ненулевых `actual_table`,
+Ожидаются одна строка `version=10, dirty=false`, двадцать ненулевых `actual_table`,
 индекс сессий, индекс ключей диалогов, шесть индексов аудита (PK, unique ключ и четыре поисковых)
 и владелец-migrator. Все ограничения должны быть валидны и соответствовать
 [000002 up](../backend/migrations/000002_audit.up.sql): PK/unique, FK компании,
@@ -212,6 +214,20 @@ NOT NULL для всех полей и CHECK единственного сост
 следующем bootstrap для компании с намерением. Проверить уникальность trial
 по намерению, составные FK компании и уникальные ключи расхода по
 [000008 up](../backend/migrations/000008_quota_foundation.up.sql).
+[Миграция 9](../backend/migrations/000009_package_requests.up.sql) сохраняет
+существующие пакеты без срока доступности. Новая таблица заявок пуста. Для неё
+проверить уникальный ключ по компании, инициатору и хешу ключа POST, связи с
+компанией, пользователем и пакетом, а также права на функции блокировки
+членства и отмены. Индекс `quota_usage_events_account_idx` строится обычным
+`CREATE INDEX` в транзакции и блокирует запись расхода до её завершения.
+Обновление БД с рабочим журналом расхода проводить в окно обслуживания.
+
+[Миграция 10](../backend/migrations/000010_package_decisions.up.sql)
+сохраняет открытые и закрытые заявки версии 9, каталог и начисления. Таблицы
+решений и полномочий после наката пустые. Сверить уникальность решения по ID
+заявки, хеша ключа по инициатору, связи начисления со снимком заявки и
+исполнение функции решения только ролью API. Перед запуском PATCH выдать
+права API и проверить полномочие назначенного оператора.
 
 ## Права API после миграции
 
@@ -228,7 +244,14 @@ GRANT SELECT, INSERT ON public.audit_events TO :"api_role";
 REVOKE UPDATE, DELETE, TRUNCATE ON public.trial_bootstrap_intents FROM :"api_role";
 GRANT INSERT ON public.trial_bootstrap_intents TO :"api_role";
 GRANT EXECUTE ON FUNCTION public.grant_trial_quota(uuid,uuid,integer,integer) TO :"api_role";
-GRANT SELECT ON public.quota_allocations, public.quota_reservations TO :"api_role";
+GRANT SELECT ON public.quota_packages, public.quota_allocations, public.quota_reservations, public.quota_usage_events TO :"api_role";
+GRANT SELECT ON public.package_requests TO :"api_role";
+GRANT INSERT (id, account_id, requested_by, package_id, request_count, key_hash)
+  ON public.package_requests TO :"api_role";
+GRANT EXECUTE ON FUNCTION public.lock_package_request_member(uuid,uuid),
+  public.cancel_package_request(uuid,uuid) TO :"api_role";
+GRANT EXECUTE ON FUNCTION public.decide_package_request(uuid,uuid,uuid,bytea,text,text,text,text,text,uuid)
+  TO :"api_role";
 GRANT SELECT, INSERT, UPDATE ON public.agents, public.agent_operations TO :"api_role";
 GRANT INSERT ON public.agent_cleanup_requests TO :"api_role";
 GRANT SELECT, INSERT ON public.conversations, public.messages, public.ai_requests TO :"api_role";
@@ -241,7 +264,7 @@ COMMIT;
 ```
 
 Эти права покрывают Auth, выдачу trial, чтение остатка, аудит, CRUD агентов и
-кабинетный чат. `grant_trial_quota` читает намерение и записывает начисление
+кабинетный чат и заявки на пакеты. `grant_trial_quota` читает намерение и записывает начисление
 от имени migrator. PUBLIC не имеет EXECUTE. API версии 7 продолжает записывать
 намерения с прежними правами. Прямой INSERT в начисления роли API не требуется. UPDATE agent_operations нужен
 для SELECT FOR UPDATE и сохранения результата; INSERT cleanup — для pending
@@ -251,6 +274,22 @@ COMMIT;
 блокировки FOR SHARE на агенте. Функция `lock_chat_write` от имени migrator
 блокирует строку членства и, при приёме сообщения, строку диалога. Прямое право
 UPDATE на `account_members` и `conversations` роли API не требуется.
+Для новой заявки разрешён INSERT только в перечисленные столбцы, поэтому она
+создаётся со статусом `pending`. `cancel_package_request` выполняется от имени
+migrator и переводит в `cancelled` только pending-заявку указанной компании.
+`lock_package_request_member` выполняется от имени migrator и берёт FOR SHARE
+на актуальное членство owner/admin. Транзакция сначала ждёт advisory-блокировку
+ключа POST или идентификатора отмены, затем блокирует членство. Порядок между
+отзывом прав и мутацией определяется тем, кто первым блокирует строку членства.
+Роли API достаточно EXECUTE на обе функции. У PUBLIC нет EXECUTE. Роли API
+не выдаются UPDATE, DELETE или TRUNCATE для заявок и права записи в каталог.
+`decide_package_request` от имени migrator проверяет платформенное полномочие
+и записывает решение и начисление. Функцию вызывает только Go API внутри
+транзакции, в которой `AuditService.WriteInTx` записывает аудит решения.
+Операторы принимают решения через PATCH. Для этой функции API получает только
+EXECUTE, PUBLIC не получает EXECUTE. Роль API не получает права на таблицы
+`platform_package_managers` и `package_request_decisions` и прямые права записи
+в `quota_allocations`.
 API не нужны DDL-права, доступ к `schema_migrations` и sequences; UUID создаёт Go.
 SELECT для `accounts` можно не выдавать при строго минимальной политике:
 текущий код только вставляет в неё строки. После миграции другой ролью API
@@ -307,6 +346,29 @@ SELECT has_function_privilege(current_user,'public.grant_trial_quota(uuid,uuid,i
        has_table_privilege(current_user,'public.quota_allocations','SELECT')
        AND has_table_privilege(current_user,'public.quota_reservations','SELECT') AS quota_read,
        has_table_privilege(current_user,'public.quota_allocations','INSERT') AS quota_direct_insert;
+SELECT has_table_privilege(current_user,'public.quota_packages','SELECT')
+       AND has_table_privilege(current_user,'public.quota_usage_events','SELECT') AS package_balance_read,
+       has_table_privilege(current_user,'public.package_requests','SELECT') AS package_requests_read,
+       has_any_column_privilege(current_user,'public.package_requests','UPDATE') AS package_request_update,
+       has_table_privilege(current_user,'public.package_requests','DELETE') AS package_request_delete,
+       has_table_privilege(current_user,'public.package_requests','TRUNCATE') AS package_request_truncate,
+       has_any_column_privilege(current_user,'public.account_members','UPDATE') AS membership_update,
+       has_table_privilege(current_user,'public.account_members','DELETE') AS membership_delete,
+       has_function_privilege(current_user,'public.lock_package_request_member(uuid,uuid)','EXECUTE') AS package_request_member_lock,
+       has_function_privilege(current_user,'public.cancel_package_request(uuid,uuid)','EXECUTE') AS package_request_cancel;
+SELECT column_name,
+       has_column_privilege(current_user,'public.package_requests',column_name,'INSERT') AS actual_insert,
+       column_name IN ('id','account_id','requested_by','package_id','request_count','key_hash') AS expected_insert
+FROM information_schema.columns
+WHERE table_schema='public' AND table_name='package_requests'
+ORDER BY ordinal_position;
+SELECT has_function_privilege(current_user,'public.decide_package_request(uuid,uuid,uuid,bytea,text,text,text,text,text,uuid)','EXECUTE') AS package_decide,
+       has_any_column_privilege(current_user,'public.platform_package_managers','SELECT,INSERT,UPDATE')
+       OR has_table_privilege(current_user,'public.platform_package_managers','DELETE,TRUNCATE,TRIGGER') AS manager_table_access,
+       has_any_column_privilege(current_user,'public.package_request_decisions','SELECT,INSERT,UPDATE')
+       OR has_table_privilege(current_user,'public.package_request_decisions','DELETE,TRUNCATE,TRIGGER') AS decision_table_access,
+       has_any_column_privilege(current_user,'public.quota_allocations','INSERT,UPDATE')
+       OR has_table_privilege(current_user,'public.quota_allocations','DELETE,TRUNCATE,TRIGGER') AS allocation_write;
 SELECT rolsuper, rolcreatedb, rolcreaterole, rolbypassrls
 FROM pg_roles WHERE rolname=current_user;
 SELECT has_schema_privilege(current_user,'public','CREATE') AS schema_create;
@@ -319,15 +381,85 @@ Auth/CRUD, трёх таблиц чата и исполнения `lock_chat_wri
 trial_update/trial_delete/trial_truncate=false. Ожидаются trial_grant=true,
 quota_read=true, quota_direct_insert=false, четыре административных флага
 `false`, `schema_create=false` и отсутствие таблиц
-во владении API. При другом результате администратор проверяет унаследованные
+во владении API. Для пакетов ожидаются положительные проверки чтения, блокировки членства и отмены через функцию. Для каждого столбца заявки
+`actual_insert` должен совпасть с `expected_insert`. Проверки
+`package_request_update`, `package_request_delete`, `package_request_truncate`,
+`membership_update` и `membership_delete` должны быть false. При другом результате администратор проверяет унаследованные
 привилегии и роли. Эти запросы не меняют grants и не заменяют пробный вход:
 RLS и дополнительные ограничения существующей БД могут влиять на запросы.
+
+Для решения ожидаются `package_decide=true`, `manager_table_access=false`,
+`decision_table_access=false` и `allocation_write=false`.
 
 Seed-данные не требуются, в том числе для `audit_events`. Не вставлять
 фиктивные события в рабочий журнал для проверки установки. При первом успешном входе/регистрации приложение
 создаёт пользователя, компанию, членство `owner` с `audit_read=false` и одно
 намерение и начисление trial в одной транзакции. Сессии создаёт backend; пароли и пользователей Supabase вручную
 в SQL не вставлять. Повторный вход того же subject сохраняет компанию.
+
+## Выдача и отзыв полномочия платформы
+
+Сергей или назначенный ответственный берёт проверенный внутренний `user_id` из
+идентичности пользователя после входа и сверяет его с `public.users.id` в
+целевой БД. Членство owner/admin в компании не даёт права решать заявки.
+Выдачу выполнить в psql от имени администратора БД с доступом к таблице
+полномочий. Подставить проверенный UUID в `operator_id`.
+
+```sql
+\set ON_ERROR_STOP on
+\set operator_id REPLACE_VERIFIED_INTERNAL_UUID
+SELECT id FROM public.users WHERE id = :'operator_id'::uuid;
+INSERT INTO public.platform_package_managers (user_id)
+VALUES (:'operator_id'::uuid)
+ON CONFLICT (user_id) DO NOTHING;
+SELECT user_id, granted_at FROM public.platform_package_managers WHERE user_id = :'operator_id'::uuid;
+```
+
+При отзыве в той же БД выполнить следующие команды с нужным `operator_id`.
+
+```sql
+DELETE FROM public.platform_package_managers WHERE user_id = :'operator_id'::uuid;
+SELECT NOT EXISTS (
+  SELECT 1 FROM public.platform_package_managers WHERE user_id = :'operator_id'::uuid
+) AS revoked;
+```
+
+При действующей транзакции решения DELETE ждёт её окончания. После
+подтверждённого отзыва следующий PATCH, включая повтор сохранённого решения,
+даёт 403. Для выдачи и отзыва используется SQL, HTTP-маршрута нет.
+
+## Проверка основания и аудита решения
+
+Оператор платформы открывает внешний заказ или согласованную внутреннюю
+запись, сверяет компанию и позицию пакета с заявкой и проверяет, что позицию
+ещё не начисляли. Если требуется сверка с БД, администратор с доступом на
+чтение решений ищет предыдущие выдачи по виду и безопасному ID основания.
+Один заказ может содержать несколько позиций. Совпадения проверяют по
+внешнему заказу или внутренней записи.
+
+```sql
+\set basis_kind external_order
+\set basis_reference ORD-12345
+SELECT d.request_id, r.account_id, r.package_id, r.request_count, d.decided_at
+FROM public.package_request_decisions d
+JOIN public.package_requests r ON r.id = d.request_id
+WHERE d.basis_kind = :'basis_kind' AND d.basis_reference = :'basis_reference'
+  AND d.status = 'approved'
+ORDER BY d.decided_at;
+```
+
+Чтобы найти аудит, подставить UUID заявки в `package_request_id`.
+
+```sql
+\set package_request_id REPLACE_PACKAGE_REQUEST_UUID
+SELECT action, outcome, account_id, actor_type, actor_id, occurred_at, request_id, metadata
+FROM public.audit_events
+WHERE entity_type = 'package' AND entity_id = (:'package_request_id'::uuid)::text
+ORDER BY occurred_at, id;
+```
+
+`request_id` в журнале создаёт Go API. Клиентский X-Request-ID используется
+для HTTP-корреляции и не становится доверенным идентификатором аудита.
 
 ## Проверка данных авторизации
 
@@ -383,7 +515,18 @@ runner и проверки версии/dirty.
 используются явные `BEGIN`/`COMMIT`. Операции вне транзакций, например
 `CREATE INDEX CONCURRENTLY`, требуют отдельного файла и плана восстановления.
 
-Встроенный runner выполняет только `up`. Down версии 8 удаляет пакеты, начисления,
+Встроенный runner выполняет только `up`. Down версии 10 удаляет таблицы
+полномочий и решений, связи с начислениями и функцию PATCH, когда обе таблицы
+пусты. При действующем полномочии или сохранённом решении down прерывается до
+удаления данных.
+Для отката API сохранить схему 10 и убрать маршрут с прокси.
+
+Down версии 9 удаляет заявки,
+функции блокировки членства и отмены, индекс чтения расхода по компании и настройки срока доступности
+каталога. Пакеты, начисления и расход версии 8 сохраняются. Для обычного отката
+приложения сохранить схему и заявки.
+
+Down версии 8 удаляет пакеты, начисления,
 резервы и журнал расхода. Версия 7 и её намерения сохраняются. Повторный up
 создаёт пустые таблицы. Bootstrap снова сможет выдать trial по сохранённому
 намерению, поэтому down/up может потерять историю расхода и изменить остаток.
@@ -406,7 +549,7 @@ Down версии 6 удаляет
 Down версии 5 удаляет cleanup requests
 и replay агентов; их сохранённые ключи и результаты теряются. Down версии 4 удаляет ai_requests,
 message_sources, messages и conversations; down версии 3 — agents.
-Порядок обратный: сначала 8, затем 7, 6, 5, 4 и 3. В новых down нет CASCADE и удаления
+Порядок обратный: сначала 9, затем 8, 7, 6, 5, 4 и 3. В новых down нет CASCADE и удаления
 identity/audit; вместе с conversations удаляется SECURITY DEFINER
 function check_conversation_member. Down версии 2 удаляет только
 `audit_events` с журналом; down версии 1 — четыре таблицы авторизации.

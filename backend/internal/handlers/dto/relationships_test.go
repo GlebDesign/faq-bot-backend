@@ -409,8 +409,8 @@ func TestLinkedScenarioContinuity(t *testing.T) {
 		Steps []struct{ Request, Response string }
 		Links [][]any
 	}](t, "fixtures/scenarios.json")
-	if len(scenarios) != 4 {
-		t.Fatal("missing owner, visitor, support/package or partner scenario")
+	if len(scenarios) != 5 {
+		t.Fatal("missing owner, visitor, support, package cancellation or partner scenario")
 	}
 	for _, scenario := range scenarios {
 		t.Run(scenario.Name, func(t *testing.T) {

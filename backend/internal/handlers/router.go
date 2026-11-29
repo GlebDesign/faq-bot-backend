@@ -34,6 +34,14 @@ func NewHandler(health *Health, endpoints ...http.Handler) http.Handler {
 				mux.Handle("/api/v1/agents/{id}/test-chat/messages", h)
 				mux.Handle("/api/v1/conversations/{id}/messages", h)
 			}
+		case *PackageHandler:
+			if h != nil {
+				mux.Handle("/api/v1/packages", h)
+				mux.Handle("/api/v1/packages/balance", h)
+				mux.Handle("/api/v1/package-requests", h)
+				mux.Handle("/api/v1/package-requests/{id}", h)
+				mux.Handle("/api/v1/platform/package-requests/{id}", h)
+			}
 		case *AgentHandler:
 			if h != nil {
 				mux.Handle("/api/v1/agents", h)

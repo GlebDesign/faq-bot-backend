@@ -38,9 +38,16 @@ func scopeFromSession(session models.Session) (Scope, error) {
 	return Scope{accountID: i.AccountID, actorID: i.UserID, role: i.Role, auditRead: i.AuditRead}, nil
 }
 
-func (s Scope) authorizeAgents() error {
+func (s Scope) authorizeMember() error {
 	if s.accountID == "" || s.actorID == "" {
 		return ErrUnauthorized
+	}
+	return nil
+}
+
+func (s Scope) authorizeOwnerOrAdmin() error {
+	if err := s.authorizeMember(); err != nil {
+		return err
 	}
 	if s.role != "owner" && s.role != "admin" {
 		return ErrForbidden
@@ -49,7 +56,7 @@ func (s Scope) authorizeAgents() error {
 }
 
 func (s Scope) CanReadAudit() bool {
-	if s.authorizeAgents() != nil {
+	if s.authorizeOwnerOrAdmin() != nil {
 		return false
 	}
 	return s.role == "owner" || s.auditRead

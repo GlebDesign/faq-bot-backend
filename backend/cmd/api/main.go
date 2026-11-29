@@ -64,18 +64,22 @@ func run(logger *slog.Logger) (err error) {
 	var auth *handlers.AuthHandler
 	var agents *handlers.AgentHandler
 	var chat *handlers.ChatHandler
+	var packages *handlers.PackageHandler
 	if cfg.AuthEnabled {
 		authStore := repository.NewAuthWithTrial(pool, cfg.TrialRequests, cfg.TrialDays)
 		authService := service.New(authStore, authprovider.NewSupabase(cfg.SupabaseURL, cfg.SupabaseKey))
 		auth = handlers.NewAuthHandler(authService, cfg.AuthOrigin, cfg.AuthAllowInsecureHTTP)
 		agentStore := repository.NewAgents(pool)
-		agents = handlers.NewAgentHandler(authService, service.NewAgents(pool, agentStore, service.NewAudit(repository.NewAudit()), agentStore, cfg.AgentCursorKey), cfg.AuthOrigin)
+		audit := service.NewAudit(repository.NewAudit())
+		quota := repository.NewQuota(pool)
+		agents = handlers.NewAgentHandler(authService, service.NewAgents(pool, agentStore, audit, agentStore, cfg.AgentCursorKey), cfg.AuthOrigin)
 		chat = handlers.NewChatHandler(authService, service.NewChat(pool, repository.NewChat(pool), cfg.AgentCursorKey), cfg.AuthOrigin)
+		packages = handlers.NewPackageHandler(authService, service.NewPackages(pool, repository.NewPackages(pool), quota, audit, cfg.AgentCursorKey), cfg.AuthOrigin)
 		recoveryCtx, stopRecovery := context.WithCancel(ctx)
 		recoveryDone := make(chan struct{})
 		go func() {
 			defer close(recoveryDone)
-			recoverQuota(recoveryCtx, repository.NewQuota(pool), logger)
+			recoverQuota(recoveryCtx, quota, logger)
 		}()
 		defer func() {
 			stopRecovery()
@@ -83,7 +87,7 @@ func run(logger *slog.Logger) (err error) {
 		}()
 	}
 	server := &http.Server{
-		Handler:           handlers.NewHandler(health, auth, agents, chat),
+		Handler:           handlers.NewHandler(health, auth, agents, chat, packages),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,

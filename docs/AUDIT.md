@@ -2,9 +2,8 @@
 
 Внутренний `service.AuditService.WriteInTx` проверяет событие и записывает его
 через `repository.Audit` в переданную `*sql.Tx`. Сервис не начинает и не завершает
-транзакцию. Схему создаёт миграция `000002_audit`. CRUD агентов вызывает его в общей бизнес-транзакции. Подключение Auth и HTTP API
-чтения пока отсутствует. Каталог ниже задаёт допустимые
-коды для будущих вызывающих сервисов, а не перечень работающих API.
+транзакцию. Схему создаёт миграция `000002_audit`. CRUD агентов и заявки на пакеты вызывают его в общей бизнес-транзакции. Подключение Auth и HTTP API
+чтения пока отсутствует. Каталог ниже задаёт допустимые коды событий.
 
 ## Контракт записи
 
@@ -79,6 +78,7 @@ READ COMMITTED возможную ошибку сериализации обра
 | `widget.settings_updated`, `widget.integration_enabled`, `widget.integration_disabled`, `widget.embed_code_viewed` | widget | success |
 | `partner.key_created`, `partner.key_rotated`, `partner.key_revoked` | partner | success |
 | `package.requested` | package | pending |
+| `package.request_cancelled` | package | success |
 | `package.request_approved`, `package.allocated`, `package.adjusted`, `package.refunded` | package | success |
 | `package.request_rejected` | package | denied |
 | `support.ticket_created`, `support.ticket_status_changed` | support | success |
@@ -89,7 +89,7 @@ READ COMMITTED возможную ошибку сериализации обра
 | `security.rate_limit_exceeded`, `security.suspicious_activity` | security | denied |
 | `platform.config_changed`, `platform.deploy_rolled_back` | platform | success |
 
-Всего 43 кода. Старое `document.deleted_requested` отклоняется; каноническое
+Всего 44 кода. Старое `document.deleted_requested` отклоняется; каноническое
 написание — `document.delete_requested`. Предложение `audit.viewed` не включено.
 Событие requested означает принятую операцию, а не завершение внешнего действия.
 
@@ -110,7 +110,7 @@ READ COMMITTED возможную ошибку сериализации обра
 | `mime_type` | string | application/pdf, text/plain, text/markdown, text/csv, application/vnd.openxmlformats-officedocument.wordprocessingml.document |
 | `job_result` | string | completed, failed, stale, duplicate, rejected |
 | `denial_code` | string | unauthenticated, forbidden, tenant_mismatch, quota_exceeded, rate_limited, invalid_state, invalid_credentials, suspicious_activity |
-| `package_id`, `integration_id`, `job_id` | string | UUID |
+| `package_id`, `integration_id`, `job_id`, `actor_account_id` | string | UUID |
 | `idempotency_key_hash` | string | SHA-256, 64 шестнадцатеричных символа в нижнем регистре |
 
 Имена изменённых полей: `name`, `website`, `description`, `status`, `role`, `audit_read`,
@@ -183,7 +183,9 @@ Retention, архивирование и политика удаления пе�
 Реализованы модель события, валидация и каталог, SQL-репозиторий, миграция
 и тесты общей транзакции/повторов/ограничений. Точка входа `cmd/api` создаёт
 AuditService для CRUD агентов: agent.created/updated/deleted записываются вместе
-с изменением и SQL replay. Auth пока не вызывает запись. Следующие этапы —
+с изменением и SQL replay. Подача и отмена заявки используют тот же аудит.
+Одобрение и отклонение заявки используют аудит в той же транзакции. Auth пока
+не вызывает запись. Следующие этапы —
 подключение остальных бизнес-сценариев, API чтения и экспорт. Они не входят в готовые возможности.
 Установка и откат инфраструктуры — [релиз 0.0.2](upgrade_cluster/release_0.0.2.md).
 
@@ -201,3 +203,22 @@ CRUD не сохраняются; при последующем подключе
 
 CRUD агентов использует отдельный случайный серверный RequestID аудита. Внешний
 X-Request-ID остаётся в HTTP-ответе и не копируется в доверенную запись аудита.
+
+## Аудит заявок на пакеты
+
+Подача и отмена заявки записывают `package.requested` и
+`package.request_cancelled`. ID операции и объекта совпадают с серверным ID
+заявки. AccountID и ActorID берутся из сессии. В metadata сохраняются
+`package_id` и новый статус. Сервер использует отдельный RequestID журнала.
+Запись аудита и мутация выполняются одной транзакцией. Успешный повтор POST
+или DELETE не добавляет событие.
+
+Решение платформы записывает `package.request_approved` или
+`package.request_rejected`. Actor — `platform_admin` с проверенным
+внутренним ID. Scope — `tenant`, AccountID — компания заявки, OccurredAt —
+время решения в БД. В metadata входят `package_id`, `old_status`,
+`new_status` и, при межкомпанейском действии, `actor_account_id` из
+сессии. Основание и клиентский X-Request-ID в аудит не попадают.
+Одобрение и начисление имеют одну запись аудита с действием
+`package.request_approved`. Повтор решения возвращает результат без
+нового события.

@@ -16,7 +16,7 @@ func TestScopeRolesAndValueCopy(t *testing.T) {
 				t.Fatal(err)
 			}
 			allowed := role == "owner" || role == "admin"
-			if (s.authorizeAgents() == nil) != allowed || s.CanReadAudit() != (role == "owner" || role == "admin" && auditRead) {
+			if (s.authorizeOwnerOrAdmin() == nil) != allowed || s.CanReadAudit() != (role == "owner" || role == "admin" && auditRead) {
 				t.Fatalf("role=%s audit=%v", role, auditRead)
 			}
 			i.Role = "changed"
@@ -31,7 +31,7 @@ func TestScopeRolesAndValueCopy(t *testing.T) {
 	if _, err := scopeFromSession(models.Session{}); !errors.Is(err, ErrUnauthorized) {
 		t.Fatal("anonymous scope")
 	}
-	if err := (Scope{}).authorizeAgents(); !errors.Is(err, ErrUnauthorized) {
+	if err := (Scope{}).authorizeOwnerOrAdmin(); !errors.Is(err, ErrUnauthorized) {
 		t.Fatal("zero scope")
 	}
 }
@@ -62,5 +62,29 @@ func TestAgentsRejectUnprivilegedScopeBeforeDependencies(t *testing.T) {
 				t.Fatalf("delete %s: %v", role, err)
 			}
 		}
+	}
+}
+
+func TestPackagesRestrictCompanyActionsToOwnerAndAdmin(t *testing.T) {
+	p := NewPackages(nil, nil, nil, nil, nil)
+	s, err := scopeFromSession(models.Session{Identity: &models.Identity{
+		UserID: "00000000-0000-4000-8000-000000000001", AccountID: "00000000-0000-4000-8000-000000000002", Role: "member",
+	}})
+	if err != nil || s.authorizeMember() != nil {
+		t.Fatalf("member scope rejected: %v", err)
+	}
+	ctx := t.Context()
+	_, balanceErr := p.Balance(ctx, s)
+	_, _, listErr := p.List(ctx, s, 20, "")
+	_, getErr := p.Get(ctx, s, s.actorID)
+	_, createErr := p.Create(ctx, s, s.actorID, "key", "")
+	_, cancelErr := p.Cancel(ctx, s, s.actorID, "")
+	for _, got := range []error{balanceErr, listErr, getErr, createErr, cancelErr} {
+		if !errors.Is(got, ErrForbidden) {
+			t.Fatalf("company operation allowed to member: %v", got)
+		}
+	}
+	if _, _, err := p.Catalog(ctx, Scope{}, 20, ""); !errors.Is(err, ErrUnauthorized) {
+		t.Fatalf("catalog allowed outside cabinet session: %v", err)
 	}
 }
