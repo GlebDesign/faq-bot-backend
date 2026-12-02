@@ -63,6 +63,7 @@ func run(logger *slog.Logger) (err error) {
 	}
 	var auth *handlers.AuthHandler
 	var agents *handlers.AgentHandler
+	var widgetConfigs *handlers.WidgetConfigHandler
 	var chat *handlers.ChatHandler
 	var packages *handlers.PackageHandler
 	if cfg.AuthEnabled {
@@ -71,6 +72,7 @@ func run(logger *slog.Logger) (err error) {
 		auth = handlers.NewAuthHandler(authService, cfg.AuthOrigin, cfg.AuthAllowInsecureHTTP)
 		agentStore := repository.NewAgents(pool)
 		audit := service.NewAudit(repository.NewAudit())
+		widgetConfigs = handlers.NewWidgetConfigHandler(authService, service.NewWidgetConfigs(pool, repository.NewWidgetConfigs(pool), agentStore, audit), cfg.AuthOrigin)
 		quota := repository.NewQuota(pool)
 		agents = handlers.NewAgentHandler(authService, service.NewAgents(pool, agentStore, audit, agentStore, cfg.AgentCursorKey), cfg.AuthOrigin)
 		chat = handlers.NewChatHandler(authService, service.NewChat(pool, repository.NewChat(pool), cfg.AgentCursorKey), cfg.AuthOrigin)
@@ -87,7 +89,7 @@ func run(logger *slog.Logger) (err error) {
 		}()
 	}
 	server := &http.Server{
-		Handler:           handlers.NewHandler(health, auth, agents, chat, packages),
+		Handler:           handlers.NewHandler(health, auth, agents, widgetConfigs, chat, packages),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,

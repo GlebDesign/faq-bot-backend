@@ -47,6 +47,11 @@ func NewHandler(health *Health, endpoints ...http.Handler) http.Handler {
 				mux.Handle("/api/v1/agents", h)
 				mux.Handle("/api/v1/agents/", h)
 			}
+		case *WidgetConfigHandler:
+			if h != nil {
+				mux.Handle("/api/v1/agents/{id}/widget-settings", h)
+				mux.Handle("/api/v1/agents/{id}/widget-settings/reset", h)
+			}
 		}
 	}
 	for _, path := range []string{"/health/startup", "/health/ready", "/health/live"} {

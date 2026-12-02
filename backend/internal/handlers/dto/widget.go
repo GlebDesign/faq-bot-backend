@@ -1,25 +1,8 @@
 package dto
 
-type WidgetConfig struct {
-	SchemaVersion   int64   `json:"schema_version"`
-	Name            string  `json:"name"`
-	AvatarAssetID   *string `json:"avatar_asset_id"`
-	Greeting        string  `json:"greeting"`
-	PrimaryColor    string  `json:"primary_color"`
-	BackgroundColor string  `json:"background_color"`
-	MessageColor    string  `json:"message_color"`
-	TextColor       string  `json:"text_color"`
-	FontFamily      string  `json:"font_family"`
-	FontSize        int64   `json:"font_size"`
-	Radius          int64   `json:"radius"`
-	ButtonShape     string  `json:"button_shape"`
-	Position        string  `json:"position"`
-	OffsetX         int64   `json:"offset_x"`
-	OffsetY         int64   `json:"offset_y"`
-	IconID          string  `json:"icon_id"`
-	Placeholder     string  `json:"placeholder"`
-	ButtonLabel     string  `json:"button_label"`
-}
+import "faqbot/backend/internal/models"
+
+type WidgetConfig = models.WidgetConfig
 
 type WidgetSettings struct {
 	ConfigRevision          int64        `json:"config_revision"`

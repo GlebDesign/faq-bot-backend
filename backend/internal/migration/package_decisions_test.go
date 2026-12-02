@@ -158,7 +158,7 @@ func TestPackageDecisionRestrictedRoleAndConstraints(t *testing.T) {
 	if err := Apply(t.Context(), dsn, "../../migrations"); err != nil {
 		t.Fatal(err)
 	}
-	schemaVersion(t, pool, 10)
+	schemaVersion(t, pool, 11)
 	tenant, operator := makeDecisionRows(t, pool)
 	var schema string
 	if err := pool.QueryRowContext(t.Context(), "SELECT current_schema()").Scan(&schema); err != nil {

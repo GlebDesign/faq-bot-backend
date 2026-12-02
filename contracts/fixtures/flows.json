@@ -889,7 +889,7 @@
   {
     "name": "widget.revision_conflict",
     "method": "PATCH",
-    "path": "/api/v1/agents/agent_a1/widget-settings",
+    "path": "/api/v1/agents/00000000-0000-4000-8000-000000000011/widget-settings",
     "status": 412,
     "body": {
       "code": "revision_conflict",
@@ -897,14 +897,15 @@
       "request_id": "req_demo"
     },
     "headers": {
-      "Cache-Control": "no-store"
+      "Cache-Control": "no-store",
+      "X-Request-ID": "req_demo"
     },
     "kind": "independent_state_example"
   },
   {
     "name": "widget.defaults",
     "method": "POST",
-    "path": "/api/v1/agents/agent_a1/widget-settings/reset",
+    "path": "/api/v1/agents/00000000-0000-4000-8000-000000000011/widget-settings/reset",
     "status": 200,
     "body": {
       "config_revision": 1,
@@ -931,7 +932,9 @@
       }
     },
     "headers": {
-      "Cache-Control": "no-store"
+      "Cache-Control": "no-store",
+      "X-Request-ID": "req_demo",
+      "ETag": "\"1\""
     },
     "kind": "independent_state_example"
   },
