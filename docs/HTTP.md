@@ -441,3 +441,9 @@ location ^~ /api/v1/platform/package-requests/ {
 
 Прокси передаёт Cookie, Origin, X-CSRF-Token и Idempotency-Key. Перед
 применением проверить конфигурацию командой `nginx -t`.
+
+## Кабинетные настройки виджета
+
+`GET` и `PATCH /api/v1/agents/{id}/widget-settings` читают и меняют черновик.
+`POST /api/v1/agents/{id}/widget-settings/reset` сбрасывает черновик.
+[Формат запросов и доступы](../backend/docs/WIDGET_CONFIG.md).

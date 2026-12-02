@@ -294,12 +294,10 @@
   {
     "name": "getWidgetSettings.valid",
     "method": "GET",
-    "path": "/api/v1/agents/agent_a1/widget-settings",
+    "path": "/api/v1/agents/00000000-0000-4000-8000-000000000011/widget-settings",
     "headers": {
       "X-Request-ID": "req_demo",
-      "Idempotency-Key": "op_demo_1",
-      "If-Match": "\"1\"",
-      "Content-Type": "application/json"
+      "Cookie": "faqbot_session=fixture-cabinet"
     },
     "body": null,
     "valid": true
@@ -307,7 +305,7 @@
   {
     "name": "updateWidgetSettings.valid",
     "method": "PATCH",
-    "path": "/api/v1/agents/agent_a1/widget-settings",
+    "path": "/api/v1/agents/00000000-0000-4000-8000-000000000011/widget-settings",
     "headers": {
       "X-Request-ID": "req_demo",
       "Idempotency-Key": "op_demo_1",
@@ -342,7 +340,7 @@
   {
     "name": "updateWidgetSettings.missing_idempotency",
     "method": "PATCH",
-    "path": "/api/v1/agents/agent_a1/widget-settings",
+    "path": "/api/v1/agents/00000000-0000-4000-8000-000000000011/widget-settings",
     "headers": {
       "X-Request-ID": "req_demo",
       "If-Match": "\"1\"",
@@ -376,7 +374,7 @@
   {
     "name": "updateWidgetSettings.invalid_revision",
     "method": "PATCH",
-    "path": "/api/v1/agents/agent_a1/widget-settings",
+    "path": "/api/v1/agents/00000000-0000-4000-8000-000000000011/widget-settings",
     "headers": {
       "X-Request-ID": "req_demo",
       "Idempotency-Key": "op_demo_1",
@@ -411,7 +409,7 @@
   {
     "name": "updateWidgetSettings.forged_account",
     "method": "PATCH",
-    "path": "/api/v1/agents/agent_a1/widget-settings",
+    "path": "/api/v1/agents/00000000-0000-4000-8000-000000000011/widget-settings",
     "headers": {
       "X-Request-ID": "req_demo",
       "Idempotency-Key": "op_demo_1",
@@ -447,7 +445,7 @@
   {
     "name": "resetWidgetSettings.valid",
     "method": "POST",
-    "path": "/api/v1/agents/agent_a1/widget-settings/reset",
+    "path": "/api/v1/agents/00000000-0000-4000-8000-000000000011/widget-settings/reset",
     "headers": {
       "X-Request-ID": "req_demo",
       "Idempotency-Key": "op_demo_1",
@@ -463,7 +461,7 @@
   {
     "name": "resetWidgetSettings.missing_idempotency",
     "method": "POST",
-    "path": "/api/v1/agents/agent_a1/widget-settings/reset",
+    "path": "/api/v1/agents/00000000-0000-4000-8000-000000000011/widget-settings/reset",
     "headers": {
       "X-Request-ID": "req_demo",
       "If-Match": "\"1\"",
@@ -478,7 +476,7 @@
   {
     "name": "resetWidgetSettings.invalid_revision",
     "method": "POST",
-    "path": "/api/v1/agents/agent_a1/widget-settings/reset",
+    "path": "/api/v1/agents/00000000-0000-4000-8000-000000000011/widget-settings/reset",
     "headers": {
       "X-Request-ID": "req_demo",
       "Idempotency-Key": "op_demo_1",

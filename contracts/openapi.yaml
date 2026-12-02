@@ -561,11 +561,12 @@ paths:
   "/api/v1/agents/{id}/widget-settings":
     get:
       operationId: getWidgetSettings
-      x-implementation-status: planned
+      x-implementation-status: implemented
+      x-reject-unknown-query-parameters: true
       summary: Draft оформления
       tags:
         - owner_or_admin
-      description: Scope определяется проверенной identity. account_id/tenant_id из payload не принимаются; чужой ресурс возвращает 404.
+      description: Черновик доступен owner/admin из проверенной cookie-сессии. Используется UUID агента. Чужой или удалённый агент возвращает 404. Cross-site запрос запрещён. Коды API для 400 и 401 — invalid_request и unauthorized.
       security:
         - CabinetIdentity: []
       x-permission: owner_or_admin
@@ -576,10 +577,26 @@ paths:
           required: true
           schema:
             type: string
-            minLength: 1
-            maxLength: 80
-            pattern: "^[A-Za-z0-9_-]+$"
+            minLength: 36
+            maxLength: 36
+            pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
       responses:
+        '405':
+          description: Метод не поддерживается. Разрешённые методы указаны в Allow.
+          headers:
+            Allow:
+              required: true
+              schema: {type: string, enum: ['GET, PATCH']}
+            X-Request-ID:
+              required: true
+              schema: {type: string}
+            Cache-Control:
+              required: true
+              schema: {type: string, enum: [no-store]}
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
         '200':
           "$ref": "#/components/responses/WidgetSettingsVersioned"
         '400':
@@ -590,17 +607,17 @@ paths:
           "$ref": "#/components/responses/403"
         '404':
           "$ref": "#/components/responses/404"
-        '429':
-          "$ref": "#/components/responses/429"
         '500':
           "$ref": "#/components/responses/500"
     patch:
       operationId: updateWidgetSettings
-      x-implementation-status: planned
+      x-maxBodyBytes: 16384
+      x-implementation-status: implemented
+      x-reject-unknown-query-parameters: true
       summary: Заменить whitelist настроек draft
       tags:
         - owner_or_admin
-      description: Scope определяется проверенной identity. account_id/tenant_id из payload не принимаются; чужой ресурс возвращает 404.
+      description: Owner/admin полностью заменяет черновик по UUID агента. Нужны по одному Origin, CSRF, If-Match и Idempotency-Key. При совпадении данных ревизия сохраняется. Точный повтор ключа возвращает сохранённый результат. Коды API для 400, 401 и 409 — invalid_request, unauthorized и idempotency_conflict.
       security:
         - CabinetIdentity: []
       x-permission: owner_or_admin
@@ -610,15 +627,31 @@ paths:
           name: id
           required: true
           schema:
-            maxLength: 80
-            minLength: 1
-            pattern: ^[A-Za-z0-9_-]+$
+            maxLength: 36
+            minLength: 36
+            pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             type: string
         - $ref: '#/components/parameters/IdempotencyKey'
         - $ref: '#/components/parameters/IfMatch'
         - $ref: '#/components/parameters/CSRFToken'
         - $ref: '#/components/parameters/AuthOrigin'
       responses:
+        '405':
+          description: Метод не поддерживается. Разрешённые методы указаны в Allow.
+          headers:
+            Allow:
+              required: true
+              schema: {type: string, enum: ['GET, PATCH']}
+            X-Request-ID:
+              required: true
+              schema: {type: string}
+            Cache-Control:
+              required: true
+              schema: {type: string, enum: [no-store]}
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
         '200':
           "$ref": "#/components/responses/WidgetSettingsVersioned"
         '400':
@@ -629,16 +662,10 @@ paths:
           "$ref": "#/components/responses/403"
         '404':
           "$ref": "#/components/responses/404"
-        '429':
-          "$ref": "#/components/responses/429"
         '500':
           "$ref": "#/components/responses/500"
         '409':
           "$ref": "#/components/responses/409"
-        '422':
-          "$ref": "#/components/responses/422"
-        '503':
-          "$ref": "#/components/responses/503"
         '412':
           "$ref": "#/components/responses/412"
       requestBody:
@@ -669,11 +696,12 @@ paths:
   "/api/v1/agents/{id}/widget-settings/reset":
     post:
       operationId: resetWidgetSettings
-      x-implementation-status: planned
+      x-implementation-status: implemented
+      x-reject-unknown-query-parameters: true
       summary: Сбросить draft на defaults
       tags:
         - owner_or_admin
-      description: Scope определяется проверенной identity. account_id/tenant_id из payload не принимаются; чужой ресурс возвращает 404.
+      description: Owner/admin сбрасывает только черновик по UUID агента. Тело запроса должно быть пустым. Нужны по одному Origin, CSRF, If-Match и Idempotency-Key. Снимок публикации сохраняется. Коды API для 400, 401 и 409 — invalid_request, unauthorized и idempotency_conflict.
       security:
         - CabinetIdentity: []
       x-permission: owner_or_admin
@@ -683,15 +711,31 @@ paths:
           name: id
           required: true
           schema:
-            maxLength: 80
-            minLength: 1
-            pattern: ^[A-Za-z0-9_-]+$
+            maxLength: 36
+            minLength: 36
+            pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             type: string
         - $ref: '#/components/parameters/IdempotencyKey'
         - $ref: '#/components/parameters/IfMatch'
         - $ref: '#/components/parameters/CSRFToken'
         - $ref: '#/components/parameters/AuthOrigin'
       responses:
+        '405':
+          description: Метод не поддерживается. Разрешённые методы указаны в Allow.
+          headers:
+            Allow:
+              required: true
+              schema: {type: string, enum: ['POST']}
+            X-Request-ID:
+              required: true
+              schema: {type: string}
+            Cache-Control:
+              required: true
+              schema: {type: string, enum: [no-store]}
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
         '200':
           "$ref": "#/components/responses/WidgetSettingsVersioned"
         '400':
@@ -702,16 +746,10 @@ paths:
           "$ref": "#/components/responses/403"
         '404':
           "$ref": "#/components/responses/404"
-        '429':
-          "$ref": "#/components/responses/429"
         '500':
           "$ref": "#/components/responses/500"
         '409':
           "$ref": "#/components/responses/409"
-        '422':
-          "$ref": "#/components/responses/422"
-        '503':
-          "$ref": "#/components/responses/503"
         '412':
           "$ref": "#/components/responses/412"
   "/api/v1/agents/{id}/assets":
@@ -3254,6 +3292,7 @@ components:
     WidgetConfig:
       type: object
       additionalProperties: false
+      description: Текстовые поля содержат видимый текст без NUL. Интерфейс выводит их как обычный текст с экранированием.
       required:
         - schema_version
         - name
@@ -3287,7 +3326,7 @@ components:
           type: string
           minLength: 1
           maxLength: 80
-          pattern: "^[A-Za-z0-9_-]+$"
+          pattern: "^[A-Za-z0-9][A-Za-z0-9_-]*$"
           nullable: true
         greeting:
           type: string
@@ -5981,6 +6020,7 @@ components:
       description: Успешно
       headers:
         X-Request-ID:
+          required: true
           description: Canonical request ID
           schema:
             type: string
@@ -5988,7 +6028,8 @@ components:
             maxLength: 80
             pattern: "^[A-Za-z0-9_-]+$"
         ETag:
-          description: Quoted current revision
+          required: true
+          description: Значение config_revision в двойных кавычках.
           schema:
             type: string
             minLength: 1
