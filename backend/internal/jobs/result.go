@@ -72,11 +72,17 @@ func DecideResult(job Record, current Resource, result Record) string {
 			return "stale"
 		}
 	case "coverage.run":
-		if current.Status != "pending" && current.Status != "running" {
+		if current.Status == "pending" {
+			return "defer"
+		}
+		if current.Status != "running" {
 			return "stale"
 		}
 	default:
-		if current.Status != "pending" && current.Status != "processing" {
+		if current.Status == "pending" {
+			return "defer"
+		}
+		if current.Status != "processing" {
 			return "stale"
 		}
 	}

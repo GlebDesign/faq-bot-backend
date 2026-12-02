@@ -26,9 +26,8 @@ contracts/fixtures/*
 !contracts/fixtures/schemas.json
 !contracts/fixtures/flows.json
 !contracts/fixtures/scenarios.json
-contracts/amqp/
-backend/internal/jobs/
-backend/internal/messaging/
+backend/internal/jobs/*
+backend/internal/messaging/*
 backend/internal/safeerr/
 
 .local/
@@ -37,3 +36,14 @@ backend/internal/safeerr/
 _bmad/
 _bmad-output/
 **/AGENTS.md
+
+!/contracts/ai/
+!/contracts/ai/*.json
+!/contracts/proto/
+!/contracts/proto/**
+!/contracts/amqp/
+!/contracts/amqp/*.json
+!/contracts/amqp/*.md
+!/backend/internal/jobs/*_test.go
+!/backend/internal/messaging/*_test.go
+!/contracts/ai/README.md

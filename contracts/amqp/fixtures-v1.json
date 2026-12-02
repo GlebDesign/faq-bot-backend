@@ -1,0 +1,329 @@
+[
+  {
+    "name": "document.index",
+    "valid": true,
+    "message": {
+      "schema_version": 1,
+      "event_type": "document.index",
+      "job_id": "00000000-0000-4000-8000-000000000010",
+      "operation_id": "00000000-0000-4000-8000-000000000011",
+      "account_id": "00000000-0000-4000-8000-000000000001",
+      "agent_id": "00000000-0000-4000-8000-000000000003",
+      "document_id": "00000000-0000-4000-8000-000000000012",
+      "document_version": 1,
+      "knowledge_revision": 7,
+      "request_id": "wire-request-1",
+      "trace_id": "wire-trace-1",
+      "attempt": 1
+    }
+  },
+  {
+    "name": "document.index.completed",
+    "valid": true,
+    "message": {
+      "schema_version": 1,
+      "event_type": "document.index.completed",
+      "job_id": "00000000-0000-4000-8000-000000000010",
+      "operation_id": "00000000-0000-4000-8000-000000000011",
+      "account_id": "00000000-0000-4000-8000-000000000001",
+      "agent_id": "00000000-0000-4000-8000-000000000003",
+      "document_id": "00000000-0000-4000-8000-000000000012",
+      "document_version": 1,
+      "knowledge_revision": 7,
+      "request_id": "wire-request-1",
+      "trace_id": "wire-trace-1",
+      "attempt": 1,
+      "status": "completed",
+      "chunks_indexed": 0
+    }
+  },
+  {
+    "name": "document.index.failed",
+    "valid": true,
+    "message": {
+      "schema_version": 1,
+      "event_type": "document.index.failed",
+      "job_id": "00000000-0000-4000-8000-000000000010",
+      "operation_id": "00000000-0000-4000-8000-000000000011",
+      "account_id": "00000000-0000-4000-8000-000000000001",
+      "agent_id": "00000000-0000-4000-8000-000000000003",
+      "document_id": "00000000-0000-4000-8000-000000000012",
+      "document_version": 1,
+      "knowledge_revision": 7,
+      "request_id": "wire-request-1",
+      "trace_id": "wire-trace-1",
+      "attempt": 1,
+      "status": "failed",
+      "error_code": "processing_failed"
+    }
+  },
+  {
+    "name": "document.delete",
+    "valid": true,
+    "message": {
+      "schema_version": 1,
+      "event_type": "document.delete",
+      "job_id": "00000000-0000-4000-8000-000000000010",
+      "operation_id": "00000000-0000-4000-8000-000000000011",
+      "account_id": "00000000-0000-4000-8000-000000000001",
+      "agent_id": "00000000-0000-4000-8000-000000000003",
+      "document_id": "00000000-0000-4000-8000-000000000012",
+      "document_version": 1,
+      "knowledge_revision": 7,
+      "request_id": "wire-request-1",
+      "trace_id": "wire-trace-1",
+      "attempt": 1
+    }
+  },
+  {
+    "name": "document.delete.completed",
+    "valid": true,
+    "message": {
+      "schema_version": 1,
+      "event_type": "document.delete.completed",
+      "job_id": "00000000-0000-4000-8000-000000000010",
+      "operation_id": "00000000-0000-4000-8000-000000000011",
+      "account_id": "00000000-0000-4000-8000-000000000001",
+      "agent_id": "00000000-0000-4000-8000-000000000003",
+      "document_id": "00000000-0000-4000-8000-000000000012",
+      "document_version": 1,
+      "knowledge_revision": 7,
+      "request_id": "wire-request-1",
+      "trace_id": "wire-trace-1",
+      "attempt": 1,
+      "status": "completed"
+    }
+  },
+  {
+    "name": "document.delete.failed",
+    "valid": true,
+    "message": {
+      "schema_version": 1,
+      "event_type": "document.delete.failed",
+      "job_id": "00000000-0000-4000-8000-000000000010",
+      "operation_id": "00000000-0000-4000-8000-000000000011",
+      "account_id": "00000000-0000-4000-8000-000000000001",
+      "agent_id": "00000000-0000-4000-8000-000000000003",
+      "document_id": "00000000-0000-4000-8000-000000000012",
+      "document_version": 1,
+      "knowledge_revision": 7,
+      "request_id": "wire-request-1",
+      "trace_id": "wire-trace-1",
+      "attempt": 1,
+      "status": "failed",
+      "error_code": "delete_failed"
+    }
+  },
+  {
+    "name": "document.reindex",
+    "valid": true,
+    "message": {
+      "schema_version": 1,
+      "event_type": "document.reindex",
+      "job_id": "00000000-0000-4000-8000-000000000010",
+      "operation_id": "00000000-0000-4000-8000-000000000011",
+      "account_id": "00000000-0000-4000-8000-000000000001",
+      "agent_id": "00000000-0000-4000-8000-000000000003",
+      "document_id": "00000000-0000-4000-8000-000000000012",
+      "document_version": 1,
+      "knowledge_revision": 7,
+      "request_id": "wire-request-1",
+      "trace_id": "wire-trace-1",
+      "attempt": 1
+    }
+  },
+  {
+    "name": "document.reindex.completed",
+    "valid": true,
+    "message": {
+      "schema_version": 1,
+      "event_type": "document.reindex.completed",
+      "job_id": "00000000-0000-4000-8000-000000000010",
+      "operation_id": "00000000-0000-4000-8000-000000000011",
+      "account_id": "00000000-0000-4000-8000-000000000001",
+      "agent_id": "00000000-0000-4000-8000-000000000003",
+      "document_id": "00000000-0000-4000-8000-000000000012",
+      "document_version": 1,
+      "knowledge_revision": 7,
+      "request_id": "wire-request-1",
+      "trace_id": "wire-trace-1",
+      "attempt": 1,
+      "status": "completed",
+      "chunks_indexed": 0
+    }
+  },
+  {
+    "name": "document.reindex.failed",
+    "valid": true,
+    "message": {
+      "schema_version": 1,
+      "event_type": "document.reindex.failed",
+      "job_id": "00000000-0000-4000-8000-000000000010",
+      "operation_id": "00000000-0000-4000-8000-000000000011",
+      "account_id": "00000000-0000-4000-8000-000000000001",
+      "agent_id": "00000000-0000-4000-8000-000000000003",
+      "document_id": "00000000-0000-4000-8000-000000000012",
+      "document_version": 1,
+      "knowledge_revision": 7,
+      "request_id": "wire-request-1",
+      "trace_id": "wire-trace-1",
+      "attempt": 1,
+      "status": "failed",
+      "error_code": "processing_failed"
+    }
+  },
+  {
+    "name": "coverage.run",
+    "valid": true,
+    "message": {
+      "schema_version": 1,
+      "event_type": "coverage.run",
+      "job_id": "00000000-0000-4000-8000-000000000010",
+      "operation_id": "00000000-0000-4000-8000-000000000011",
+      "account_id": "00000000-0000-4000-8000-000000000001",
+      "agent_id": "00000000-0000-4000-8000-000000000003",
+      "knowledge_revision": 7,
+      "request_id": "wire-request-1",
+      "trace_id": "wire-trace-1",
+      "attempt": 1,
+      "coverage_run_id": "00000000-0000-4000-8000-000000000033"
+    }
+  },
+  {
+    "name": "coverage.run.completed",
+    "valid": true,
+    "message": {
+      "schema_version": 1,
+      "event_type": "coverage.run.completed",
+      "job_id": "00000000-0000-4000-8000-000000000010",
+      "operation_id": "00000000-0000-4000-8000-000000000011",
+      "account_id": "00000000-0000-4000-8000-000000000001",
+      "agent_id": "00000000-0000-4000-8000-000000000003",
+      "knowledge_revision": 7,
+      "request_id": "wire-request-1",
+      "trace_id": "wire-trace-1",
+      "attempt": 1,
+      "coverage_run_id": "00000000-0000-4000-8000-000000000033",
+      "status": "completed",
+      "results": [
+        {
+          "question": "Есть доставка?",
+          "has_answer": false,
+          "answer": "Ответа в базе нет."
+        }
+      ]
+    }
+  },
+  {
+    "name": "coverage.run.failed",
+    "valid": true,
+    "message": {
+      "schema_version": 1,
+      "event_type": "coverage.run.failed",
+      "job_id": "00000000-0000-4000-8000-000000000010",
+      "operation_id": "00000000-0000-4000-8000-000000000011",
+      "account_id": "00000000-0000-4000-8000-000000000001",
+      "agent_id": "00000000-0000-4000-8000-000000000003",
+      "knowledge_revision": 7,
+      "request_id": "wire-request-1",
+      "trace_id": "wire-trace-1",
+      "attempt": 1,
+      "coverage_run_id": "00000000-0000-4000-8000-000000000033",
+      "status": "failed",
+      "error_code": "processing_failed"
+    }
+  },
+  {
+    "name": "unknown-version",
+    "valid": false,
+    "message": {
+      "schema_version": 2,
+      "event_type": "document.index",
+      "job_id": "00000000-0000-4000-8000-000000000010",
+      "operation_id": "00000000-0000-4000-8000-000000000011",
+      "account_id": "00000000-0000-4000-8000-000000000001",
+      "agent_id": "00000000-0000-4000-8000-000000000003",
+      "document_id": "00000000-0000-4000-8000-000000000012",
+      "document_version": 1,
+      "knowledge_revision": 7,
+      "request_id": "wire-request-1",
+      "trace_id": "wire-trace-1",
+      "attempt": 1
+    }
+  },
+  {
+    "name": "missing-account",
+    "valid": false,
+    "message": {
+      "schema_version": 1,
+      "event_type": "document.index",
+      "job_id": "00000000-0000-4000-8000-000000000010",
+      "operation_id": "00000000-0000-4000-8000-000000000011",
+      "agent_id": "00000000-0000-4000-8000-000000000003",
+      "document_id": "00000000-0000-4000-8000-000000000012",
+      "document_version": 1,
+      "knowledge_revision": 7,
+      "request_id": "wire-request-1",
+      "trace_id": "wire-trace-1",
+      "attempt": 1
+    }
+  },
+  {
+    "name": "foreign-field",
+    "valid": false,
+    "message": {
+      "schema_version": 1,
+      "event_type": "document.index",
+      "job_id": "00000000-0000-4000-8000-000000000010",
+      "operation_id": "00000000-0000-4000-8000-000000000011",
+      "account_id": "00000000-0000-4000-8000-000000000001",
+      "agent_id": "00000000-0000-4000-8000-000000000003",
+      "document_id": "00000000-0000-4000-8000-000000000012",
+      "document_version": 1,
+      "knowledge_revision": 7,
+      "request_id": "wire-request-1",
+      "trace_id": "wire-trace-1",
+      "attempt": 1,
+      "tenant_id": "00000000-0000-4000-8000-000000000001"
+    }
+  },
+  {
+    "name": "status-on-job",
+    "valid": false,
+    "message": {
+      "schema_version": 1,
+      "event_type": "document.index",
+      "job_id": "00000000-0000-4000-8000-000000000010",
+      "operation_id": "00000000-0000-4000-8000-000000000011",
+      "account_id": "00000000-0000-4000-8000-000000000001",
+      "agent_id": "00000000-0000-4000-8000-000000000003",
+      "document_id": "00000000-0000-4000-8000-000000000012",
+      "document_version": 1,
+      "knowledge_revision": 7,
+      "request_id": "wire-request-1",
+      "trace_id": "wire-trace-1",
+      "attempt": 1,
+      "status": "completed"
+    }
+  },
+  {
+    "name": "wrong-terminal-status",
+    "valid": false,
+    "message": {
+      "schema_version": 1,
+      "event_type": "document.index.failed",
+      "job_id": "00000000-0000-4000-8000-000000000010",
+      "operation_id": "00000000-0000-4000-8000-000000000011",
+      "account_id": "00000000-0000-4000-8000-000000000001",
+      "agent_id": "00000000-0000-4000-8000-000000000003",
+      "document_id": "00000000-0000-4000-8000-000000000012",
+      "document_version": 1,
+      "knowledge_revision": 7,
+      "request_id": "wire-request-1",
+      "trace_id": "wire-trace-1",
+      "attempt": 1,
+      "status": "completed",
+      "error_code": "processing_failed"
+    }
+  }
+]

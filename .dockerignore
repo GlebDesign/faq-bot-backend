@@ -17,3 +17,4 @@ backend/tmp
 **/__pycache__/
 **/*.egg-info/
 ai/data/
+.tmp/
