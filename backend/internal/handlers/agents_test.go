@@ -100,7 +100,8 @@ func newAgentFixture(t *testing.T) *agentFixture {
 	widgetConfigs := service.NewWidgetConfigs(pool, repository.NewWidgetConfigs(pool), f.store, f.audit)
 	chat := NewChatHandler(f.auth, service.NewChat(pool, repository.NewChat(pool), agentCursorKey), agentOrigin)
 	packages := NewPackageHandler(f.auth, service.NewPackages(pool, repository.NewPackages(pool), repository.NewQuota(pool), f.audit, agentCursorKey), agentOrigin)
-	f.server = httptest.NewServer(NewHandler(&Health{}, NewAuthHandler(f.auth, agentOrigin, true), NewAgentHandler(f.auth, f.agents, agentOrigin), NewWidgetConfigHandler(f.auth, widgetConfigs, agentOrigin), chat, packages))
+	auditRead := NewAuditHandler(f.auth, service.NewAuditRead(pool, repository.NewAuditReader(pool), f.audit, agentCursorKey), agentOrigin)
+	f.server = httptest.NewServer(NewHandler(&Health{}, NewAuthHandler(f.auth, agentOrigin, true), NewAgentHandler(f.auth, f.agents, agentOrigin), NewWidgetConfigHandler(f.auth, widgetConfigs, agentOrigin), chat, packages, auditRead))
 	t.Cleanup(f.server.Close)
 	return f
 }

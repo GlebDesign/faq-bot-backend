@@ -85,7 +85,7 @@ func (w *WidgetConfigs) Get(ctx context.Context, scope Scope, agentID string) (m
 	return w.store.Read(ctx, scope.accountID, agentID)
 }
 
-func (w *WidgetConfigs) Mutate(ctx context.Context, scope Scope, agentID, operation, key, requestID string, revision int64, config models.WidgetConfig) (models.WidgetSettings, error) {
+func (w *WidgetConfigs) Mutate(ctx context.Context, scope Scope, agentID, operation, key string, revision int64, config models.WidgetConfig) (models.WidgetSettings, error) {
 	if err := scope.authorizeOwnerOrAdmin(); err != nil {
 		return models.WidgetSettings{}, err
 	}
@@ -132,7 +132,7 @@ func (w *WidgetConfigs) Mutate(ctx context.Context, scope Scope, agentID, operat
 		if err != nil {
 			return err
 		}
-		if err := w.audit.WriteInTx(ctx, tx, models.AuditActor{Type: "user", ID: scope.actorID}, models.AuditEvent{OperationID: op.ID, Scope: "tenant", AccountID: scope.accountID, Action: "widget.settings_updated", EntityType: "widget", EntityID: agentID, Outcome: "success", OccurredAt: time.Now().UTC(), RequestID: requestID, SourceService: "go-api", Metadata: map[string]any{"field_names_changed": []string{"widget_settings"}}}); err != nil {
+		if err := w.audit.WriteInTx(ctx, tx, models.AuditActor{Type: "user", ID: scope.actorID}, models.AuditEvent{OperationID: op.ID, Scope: "tenant", AccountID: scope.accountID, Action: "widget.settings_updated", EntityType: "widget", EntityID: agentID, Outcome: "success", OccurredAt: time.Now().UTC(), RequestID: op.ID, SourceService: "go-api", Metadata: map[string]any{"field_names_changed": []string{"widget_settings"}, "request_id_source": "server_operation"}}); err != nil {
 			return err
 		}
 		op.Result, err = json.Marshal(result)

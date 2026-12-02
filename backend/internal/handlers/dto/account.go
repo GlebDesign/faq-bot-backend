@@ -66,14 +66,14 @@ type PackageDecisionResult struct {
 }
 
 type AuditEvent struct {
-	ID           string `json:"id"`
-	AccountID    string `json:"account_id"`
-	ActorID      string `json:"actor_id"`
-	Action       string `json:"action"`
-	ResourceType string `json:"resource_type"`
-	ResourceID   string `json:"resource_id"`
-	RequestID    string `json:"request_id"`
-	CreatedAt    string `json:"created_at"`
+	ID           string  `json:"id"`
+	AccountID    string  `json:"account_id"`
+	ActorID      *string `json:"actor_id"`
+	Action       string  `json:"action"`
+	ResourceType string  `json:"resource_type"`
+	ResourceID   *string `json:"resource_id"`
+	RequestID    *string `json:"request_id"`
+	CreatedAt    string  `json:"created_at"`
 }
 
 type AuditPage struct {

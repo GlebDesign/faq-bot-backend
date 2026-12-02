@@ -47,6 +47,11 @@ func NewHandler(health *Health, endpoints ...http.Handler) http.Handler {
 				mux.Handle("/api/v1/agents", h)
 				mux.Handle("/api/v1/agents/", h)
 			}
+		case *AuditHandler:
+			if h != nil {
+				mux.Handle("/api/v1/audit-events", h)
+				mux.Handle("/api/v1/audit-events/{id}", h)
+			}
 		case *WidgetConfigHandler:
 			if h != nil {
 				mux.Handle("/api/v1/agents/{id}/widget-settings", h)

@@ -3,6 +3,8 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"time"
 
 	"faqbot/backend/internal/db"
 	"faqbot/backend/internal/models"
@@ -62,4 +64,61 @@ func nullableAudit(value string) any {
 		return nil
 	}
 	return value
+}
+
+type AuditReader struct {
+	pool *sql.DB
+}
+
+func NewAuditReader(pool *sql.DB) *AuditReader { return &AuditReader{pool: pool} }
+
+const auditEventProjection = `SELECT id, account_id, actor_id, action, entity_type, entity_id,
+	CASE WHEN action <> 'widget.settings_updated' OR metadata->>'request_id_source' = 'server_operation'
+		THEN request_id END, recorded_at
+	FROM audit_events WHERE account_id = $1`
+
+func (a *AuditReader) List(ctx context.Context, accountID string, limit int, afterID string, afterTime time.Time) ([]models.AuditEntry, error) {
+	query := auditEventProjection
+	args := []any{accountID, limit}
+	if afterID != "" {
+		query += ` AND (recorded_at, id) < ($3::timestamptz, $4::uuid)`
+		args = append(args, afterTime, afterID)
+	}
+	query += ` ORDER BY recorded_at DESC, id DESC LIMIT $2`
+	rows, err := a.pool.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, db.WrapError("list audit events", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var entries []models.AuditEntry
+	for rows.Next() {
+		entry, err := scanAuditEntry(rows)
+		if err != nil {
+			return nil, db.WrapError("scan audit event", err)
+		}
+		entries = append(entries, entry)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, db.WrapError("iterate audit events", err)
+	}
+	return entries, nil
+}
+
+func (a *AuditReader) Get(ctx context.Context, accountID, id string) (models.AuditEntry, error) {
+	entry, err := scanAuditEntry(a.pool.QueryRowContext(ctx, auditEventProjection+` AND id = $2`, accountID, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return models.AuditEntry{}, service.ErrAuditEventNotFound
+	}
+	if err != nil {
+		return models.AuditEntry{}, db.WrapError("get audit event", err)
+	}
+	return entry, nil
+}
+
+func scanAuditEntry(row interface{ Scan(...any) error }) (models.AuditEntry, error) {
+	var entry models.AuditEntry
+	err := row.Scan(&entry.ID, &entry.AccountID, &entry.ActorID, &entry.Action, &entry.ResourceType,
+		&entry.ResourceID, &entry.RequestID, &entry.RecordedAt)
+	return entry, err
 }

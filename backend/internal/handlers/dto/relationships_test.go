@@ -191,8 +191,9 @@ func TestFixtureRelationships(t *testing.T) {
 			OwnerID   string   `json:"owner_id"`
 			AgentIDs  []string `json:"agent_ids"`
 		}
-		WidgetScope map[string]string `json:"widget_scope"`
-		Resources   map[string]map[string]string
+		WidgetScope    map[string]string `json:"widget_scope"`
+		AuditAccountID string            `json:"audit_account_id"`
+		Resources      map[string]map[string]string
 	}](t, "fixtures/identities.json")
 	accounts, owners, agents := map[string]bool{}, map[string]string{}, map[string]string{}
 	for _, a := range identities.Accounts {
@@ -208,6 +209,7 @@ func TestFixtureRelationships(t *testing.T) {
 	if agents[identities.WidgetScope["agent_id"]] != identities.WidgetScope["account_id"] || identities.Resources[identities.WidgetScope["conversation_id"]]["agent_id"] != identities.WidgetScope["agent_id"] {
 		t.Fatal("widget identity is inconsistent")
 	}
+	accounts[identities.AuditAccountID] = true
 	var check func(any)
 	check = func(value any) {
 		switch v := value.(type) {

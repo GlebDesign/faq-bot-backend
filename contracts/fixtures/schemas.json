@@ -1244,12 +1244,12 @@
     "schema": "AuditEvent",
     "valid": true,
     "body": {
-      "id": "audit_a1",
-      "account_id": "account_a",
-      "actor_id": "user_a",
+      "id": "00000000-0000-4000-8000-000000000431",
+      "account_id": "00000000-0000-4000-8000-000000000401",
+      "actor_id": "00000000-0000-4000-8000-000000000411",
       "action": "agent.created",
       "resource_type": "agent",
-      "resource_id": "agent_a1",
+      "resource_id": "00000000-0000-4000-8000-000000000421",
       "request_id": "req_demo",
       "created_at": "2026-10-22T12:00:00Z"
     }
@@ -1267,12 +1267,12 @@
     "body": {
       "items": [
         {
-          "id": "audit_a1",
-          "account_id": "account_a",
-          "actor_id": "user_a",
+          "id": "00000000-0000-4000-8000-000000000431",
+          "account_id": "00000000-0000-4000-8000-000000000401",
+          "actor_id": "00000000-0000-4000-8000-000000000411",
           "action": "agent.created",
           "resource_type": "agent",
-          "resource_id": "agent_a1",
+          "resource_id": "00000000-0000-4000-8000-000000000421",
           "request_id": "req_demo",
           "created_at": "2026-10-22T12:00:00Z"
         }
@@ -1285,6 +1285,66 @@
     "schema": "AuditPage",
     "valid": false,
     "body": {}
+  },
+  {
+    "name": "AuditEvent.nullable",
+    "schema": "AuditEvent",
+    "valid": true,
+    "body": {
+      "id": "00000000-0000-4000-8000-000000000432",
+      "account_id": "00000000-0000-4000-8000-000000000401",
+      "actor_id": null,
+      "action": "audit.access_denied",
+      "resource_type": "audit",
+      "resource_id": null,
+      "request_id": null,
+      "created_at": "2026-10-22T11:00:00Z"
+    }
+  },
+  {
+    "name": "AuditEvent.max_request_id_service_actor",
+    "schema": "AuditEvent",
+    "valid": true,
+    "body": {
+      "id": "00000000-0000-4000-8000-000000000431",
+      "account_id": "00000000-0000-4000-8000-000000000401",
+      "actor_id": "go-api",
+      "action": "agent.created",
+      "resource_type": "agent",
+      "resource_id": "00000000-0000-4000-8000-000000000421",
+      "request_id": "go-api:rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+      "created_at": "2026-10-22T12:00:00Z"
+    }
+  },
+  {
+    "name": "AuditEvent.overlong_request_id",
+    "schema": "AuditEvent",
+    "valid": false,
+    "body": {
+      "id": "00000000-0000-4000-8000-000000000431",
+      "account_id": "00000000-0000-4000-8000-000000000401",
+      "actor_id": "00000000-0000-4000-8000-000000000411",
+      "action": "agent.created",
+      "resource_type": "agent",
+      "resource_id": "00000000-0000-4000-8000-000000000421",
+      "request_id": "go-api:rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrx",
+      "created_at": "2026-10-22T12:00:00Z"
+    }
+  },
+  {
+    "name": "AuditEvent.invalid_uuid",
+    "schema": "AuditEvent",
+    "valid": false,
+    "body": {
+      "id": "audit_a1",
+      "account_id": "00000000-0000-4000-8000-000000000401",
+      "actor_id": "00000000-0000-4000-8000-000000000411",
+      "action": "agent.created",
+      "resource_type": "agent",
+      "resource_id": "00000000-0000-4000-8000-000000000421",
+      "request_id": "req_demo",
+      "created_at": "2026-10-22T12:00:00Z"
+    }
   },
   {
     "name": "PartnerSessionCreate.valid",

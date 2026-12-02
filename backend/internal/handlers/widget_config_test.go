@@ -103,8 +103,8 @@ func TestWidgetConfigHTTPRevisionReplayAndIsolationSQL(t *testing.T) {
 	if err := f.pool.QueryRow(`SELECT request_id FROM audit_events WHERE event_key=$1`, hex.EncodeToString(auditKey[:])).Scan(&auditRequestID); err != nil {
 		t.Fatal(err)
 	}
-	if auditRequestID != "http-_widget-update" || update.header.Get("X-Request-ID") != "_widget-update" {
-		t.Fatal("request ID was not preserved for HTTP and adapted for audit")
+	if auditRequestID != operationID || update.header.Get("X-Request-ID") != "_widget-update" {
+		t.Fatal("HTTP request ID or server audit operation ID was lost")
 	}
 	replay := f.request(t, owner, "PATCH", path, string(body), "widget-update", `"1"`, nil)
 	expectAgentStatus(t, replay, 200)

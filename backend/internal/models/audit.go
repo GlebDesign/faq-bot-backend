@@ -43,3 +43,14 @@ type AuditRecord struct {
 	SourceService string
 	Metadata      json.RawMessage
 }
+
+type AuditEntry struct {
+	ID           string
+	AccountID    string
+	ActorID      *string
+	Action       string
+	ResourceType string
+	ResourceID   *string
+	RequestID    *string
+	RecordedAt   time.Time
+}
