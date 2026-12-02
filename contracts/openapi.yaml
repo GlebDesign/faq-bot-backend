@@ -2612,18 +2612,22 @@ paths:
   "/api/v1/audit-events":
     get:
       operationId: listAuditEvents
-      x-implementation-status: planned
+      x-implementation-status: implemented
+      x-reject-unknown-query-parameters: true
       summary: Аудит компании
       tags:
         - owner_or_audit_read
-      description: 'Owner либо admin с audit.read; admin без audit.read: 403. Scope только подтверждённого account. Без паролей, секретов, контактов и полных чатов.'
+      description: >-
+        Доступ владельцу или администратору с audit.read по сессии своей компании.
+        Порядок recorded_at DESC, id DESC. Неизвестные параметры и неверный курсор возвращают 400.
+        Отказ по роли записывает audit.access_denied в журнал компании; ошибка записи возвращает 500.
       security:
         - CabinetIdentity: []
       x-permission: owner_or_audit_read
       parameters:
         - "$ref": "#/components/parameters/RequestID"
         - "$ref": "#/components/parameters/Limit"
-        - "$ref": "#/components/parameters/Cursor"
+        - "$ref": "#/components/parameters/AuditCursor"
       responses:
         '200':
           "$ref": "#/components/responses/AuditPage"
@@ -2633,20 +2637,23 @@ paths:
           "$ref": "#/components/responses/401"
         '403':
           "$ref": "#/components/responses/403"
-        '404':
-          "$ref": "#/components/responses/404"
-        '429':
-          "$ref": "#/components/responses/429"
+        '405':
+          "$ref": "#/components/responses/AuditMethodNotAllowed"
         '500':
           "$ref": "#/components/responses/500"
   "/api/v1/audit-events/{id}":
     get:
       operationId: getAuditEvent
-      x-implementation-status: planned
+      x-implementation-status: implemented
+      x-reject-unknown-query-parameters: true
       summary: Событие аудита
       tags:
         - owner_or_audit_read
-      description: Scope определяется проверенной identity. account_id/tenant_id из payload не принимаются; чужой ресурс возвращает 404.
+      description: >-
+        Доступ владельцу или администратору с audit.read по сессии своей компании.
+        Чужой, отсутствующий или некорректный UUID возвращает 404.
+        Параметры запроса не поддерживаются. Отказ по роли записывает audit.access_denied
+        без ID запрошенного события; ошибка записи возвращает 500.
       security:
         - CabinetIdentity: []
       x-permission: owner_or_audit_read
@@ -2657,9 +2664,8 @@ paths:
           required: true
           schema:
             type: string
-            minLength: 1
-            maxLength: 80
-            pattern: "^[A-Za-z0-9_-]+$"
+            format: uuid
+            pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
       responses:
         '200':
           "$ref": "#/components/responses/AuditEvent"
@@ -2671,8 +2677,8 @@ paths:
           "$ref": "#/components/responses/403"
         '404':
           "$ref": "#/components/responses/404"
-        '429':
-          "$ref": "#/components/responses/429"
+        '405':
+          "$ref": "#/components/responses/AuditMethodNotAllowed"
         '500':
           "$ref": "#/components/responses/500"
   "/api/v1/partner/widget-session":
@@ -5092,49 +5098,46 @@ components:
       properties:
         id:
           type: string
-          minLength: 1
-          maxLength: 80
-          pattern: "^[A-Za-z0-9_-]+$"
+          format: uuid
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
         account_id:
           type: string
-          minLength: 1
-          maxLength: 80
-          pattern: "^[A-Za-z0-9_-]+$"
+          format: uuid
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
         actor_id:
           type: string
-          minLength: 1
-          maxLength: 80
-          pattern: "^[A-Za-z0-9_-]+$"
+          nullable: true
+          pattern: '^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|go-api|ai-worker|auth-gateway|infra)$'
         action:
           type: string
-          minLength: 1
-          maxLength: 100
+          maxLength: 120
+          pattern: '^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$'
         resource_type:
           type: string
-          minLength: 1
           maxLength: 80
+          pattern: '^[a-z][a-z0-9_]*$'
         resource_id:
           type: string
-          minLength: 1
-          maxLength: 80
-          pattern: "^[A-Za-z0-9_-]+$"
+          format: uuid
+          nullable: true
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
         request_id:
           type: string
+          nullable: true
           minLength: 1
-          maxLength: 80
-          pattern: "^[A-Za-z0-9_-]+$"
+          maxLength: 128
+          pattern: '^[A-Za-z0-9][A-Za-z0-9._:/-]*$'
         created_at:
           type: string
-          minLength: 1
-          maxLength: 40
           format: date-time
+          description: Время записи события (recorded_at), UTC.
       example:
-        id: audit_a1
-        account_id: account_a
-        actor_id: user_a
+        id: 00000000-0000-4000-8000-000000000431
+        account_id: 00000000-0000-4000-8000-000000000401
+        actor_id: 00000000-0000-4000-8000-000000000411
         action: agent.created
         resource_type: agent
-        resource_id: agent_a1
+        resource_id: 00000000-0000-4000-8000-000000000421
         request_id: req_demo
         created_at: '2026-10-22T12:00:00Z'
     AuditPage:
@@ -5155,12 +5158,12 @@ components:
           nullable: true
       example:
         items:
-          - id: audit_a1
-            account_id: account_a
-            actor_id: user_a
+          - id: 00000000-0000-4000-8000-000000000431
+            account_id: 00000000-0000-4000-8000-000000000401
+            actor_id: 00000000-0000-4000-8000-000000000411
             action: agent.created
             resource_type: agent
-            resource_id: agent_a1
+            resource_id: 00000000-0000-4000-8000-000000000421
             request_id: req_demo
             created_at: '2026-10-22T12:00:00Z'
         next_cursor:
@@ -5424,6 +5427,14 @@ components:
         minLength: 1
         maxLength: 512
       description: Непрозрачный курсор компании для каталога, отсортированного по UUID. Неверный курсор возвращает 400.
+    AuditCursor:
+      name: cursor
+      in: query
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 512
+      description: Подписанный курсор журнала текущей компании. Чужой или неверный курсор возвращает 400.
     Cursor:
       name: cursor
       in: query
@@ -5433,6 +5444,21 @@ components:
         maxLength: 512
       description: 'Opaque cursor bound to account, resource, sort and filters. Stable order created_at DESC,id DESC. Invalid cursor: 400. No further page: next_cursor=null.'
   responses:
+    AuditMethodNotAllowed:
+      description: Метод не поддерживается. HEAD возвращает пустое тело.
+      headers:
+        Allow:
+          required: true
+          schema: {type: string, enum: [GET]}
+        X-Request-ID:
+          schema: {type: string}
+        Cache-Control:
+          required: true
+          schema: {type: string, enum: [no-store]}
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/APIError'
     ChatMethodNotAllowed:
       description: Метод не поддерживается. HEAD возвращает пустое тело.
       headers:
@@ -6966,12 +6992,12 @@ components:
             success:
               value:
                 items:
-                  - id: audit_a1
-                    account_id: account_a
-                    actor_id: user_a
+                  - id: 00000000-0000-4000-8000-000000000431
+                    account_id: 00000000-0000-4000-8000-000000000401
+                    actor_id: 00000000-0000-4000-8000-000000000411
                     action: agent.created
                     resource_type: agent
-                    resource_id: agent_a1
+                    resource_id: 00000000-0000-4000-8000-000000000421
                     request_id: req_demo
                     created_at: '2026-10-22T12:00:00Z'
                 next_cursor:
@@ -7002,12 +7028,12 @@ components:
           examples:
             success:
               value:
-                id: audit_a1
-                account_id: account_a
-                actor_id: user_a
+                id: 00000000-0000-4000-8000-000000000431
+                account_id: 00000000-0000-4000-8000-000000000401
+                actor_id: 00000000-0000-4000-8000-000000000411
                 action: agent.created
                 resource_type: agent
-                resource_id: agent_a1
+                resource_id: 00000000-0000-4000-8000-000000000421
                 request_id: req_demo
                 created_at: '2026-10-22T12:00:00Z'
     PartnerCredentialIssued:

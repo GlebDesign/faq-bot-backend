@@ -1910,10 +1910,7 @@
     "method": "GET",
     "path": "/api/v1/audit-events",
     "headers": {
-      "X-Request-ID": "req_demo",
-      "Idempotency-Key": "op_demo_1",
-      "If-Match": "\"1\"",
-      "Content-Type": "application/json"
+      "X-Request-ID": "req_demo"
     },
     "body": null,
     "valid": true
@@ -1923,10 +1920,7 @@
     "method": "GET",
     "path": "/api/v1/audit-events?limit=101",
     "headers": {
-      "X-Request-ID": "req_demo",
-      "Idempotency-Key": "op_demo_1",
-      "If-Match": "\"1\"",
-      "Content-Type": "application/json"
+      "X-Request-ID": "req_demo"
     },
     "body": null,
     "valid": false
@@ -1934,15 +1928,32 @@
   {
     "name": "getAuditEvent.valid",
     "method": "GET",
-    "path": "/api/v1/audit-events/audit_a1",
+    "path": "/api/v1/audit-events/00000000-0000-4000-8000-000000000431",
     "headers": {
-      "X-Request-ID": "req_demo",
-      "Idempotency-Key": "op_demo_1",
-      "If-Match": "\"1\"",
-      "Content-Type": "application/json"
+      "X-Request-ID": "req_demo"
     },
     "body": null,
     "valid": true
+  },
+  {
+    "name": "listAuditEvents.unknown_filter",
+    "method": "GET",
+    "path": "/api/v1/audit-events?action=agent.created",
+    "headers": {
+      "X-Request-ID": "req_demo"
+    },
+    "body": null,
+    "valid": false
+  },
+  {
+    "name": "getAuditEvent.unknown_parameter",
+    "method": "GET",
+    "path": "/api/v1/audit-events/00000000-0000-4000-8000-000000000431?limit=1",
+    "headers": {
+      "X-Request-ID": "req_demo"
+    },
+    "body": null,
+    "valid": false
   },
   {
     "name": "createPartnerSession.valid",

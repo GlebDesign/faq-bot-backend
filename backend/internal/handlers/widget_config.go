@@ -19,7 +19,7 @@ import (
 
 type WidgetConfigService interface {
 	Get(context.Context, service.Scope, string) (models.WidgetSettings, error)
-	Mutate(context.Context, service.Scope, string, string, string, string, int64, models.WidgetConfig) (models.WidgetSettings, error)
+	Mutate(context.Context, service.Scope, string, string, string, int64, models.WidgetConfig) (models.WidgetSettings, error)
 }
 
 type WidgetConfigHandler struct {
@@ -105,11 +105,7 @@ func (h *WidgetConfigHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		h.writeError(w, err)
 		return
 	}
-	requestID := w.Header().Get("X-Request-ID")
-	if strings.HasPrefix(requestID, "_") || strings.HasPrefix(requestID, "-") {
-		requestID = "http-" + requestID
-	}
-	out, err := h.configs.Mutate(r.Context(), scope, id, operation, r.Header.Get("Idempotency-Key"), requestID, revision, config)
+	out, err := h.configs.Mutate(r.Context(), scope, id, operation, r.Header.Get("Idempotency-Key"), revision, config)
 	if err != nil {
 		h.writeError(w, err)
 		return

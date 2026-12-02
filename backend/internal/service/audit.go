@@ -79,6 +79,10 @@ func (a *AuditService) WriteInTx(ctx context.Context, tx *sql.Tx, actor models.A
 	if !oneOf(event.SourceService, "go-api", "ai-worker", "auth-gateway", "infra") || event.OccurredAt.IsZero() || event.OccurredAt.Year() < 1 || event.OccurredAt.Year() > 9999 {
 		return ErrInvalidAudit
 	}
+	if _, marked := event.Metadata["request_id_source"]; marked &&
+		(event.Action != "widget.settings_updated" || event.SourceService != "go-api" || event.RequestID != event.OperationID) {
+		return ErrInvalidAudit
+	}
 	metadata, err := auditMetadata(event.Metadata)
 	if err != nil {
 		return err
@@ -199,6 +203,8 @@ func validAuditMetadataField(key string, value any) bool {
 		return isString && oneOf(s, "unauthenticated", "forbidden", "tenant_mismatch", "quota_exceeded", "rate_limited", "invalid_state", "invalid_credentials", "suspicious_activity")
 	case "package_id", "integration_id", "job_id", "actor_account_id":
 		return isString && auditUUID.MatchString(s)
+	case "request_id_source":
+		return isString && s == "server_operation"
 	case "idempotency_key_hash":
 		return isString && auditHash.MatchString(s)
 	default:

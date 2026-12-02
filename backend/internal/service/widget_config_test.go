@@ -50,7 +50,7 @@ func TestValidWidgetConfig(t *testing.T) {
 func TestWidgetConfigMutationRequiresOwnerOrAdmin(t *testing.T) {
 	configs := NewWidgetConfigs(nil, nil, nil, nil)
 	scope := Scope{accountID: "00000000-0000-4000-8000-000000000001", actorID: "00000000-0000-4000-8000-000000000002", role: "member"}
-	_, err := configs.Mutate(t.Context(), scope, "00000000-0000-4000-8000-000000000003", "reset", "key", "request", 1, models.WidgetConfig{})
+	_, err := configs.Mutate(t.Context(), scope, "00000000-0000-4000-8000-000000000003", "reset", "key", 1, models.WidgetConfig{})
 	if err != ErrForbidden {
 		t.Fatalf("got %v, want forbidden", err)
 	}
