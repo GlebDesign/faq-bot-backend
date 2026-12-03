@@ -83,6 +83,16 @@ func (r *VisitorContacts) Create(ctx context.Context, tx *sql.Tx, session models
 	if _, err := tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", lockScope); err != nil {
 		return "", db.WrapError("lock visitor contact session", err)
 	}
+	if session.TokenHash != ([32]byte{}) {
+		var active bool
+		err := tx.QueryRowContext(ctx, "SELECT lock_active_widget_session($1,$2)", session.TokenHash[:], session.ConversationID).Scan(&active)
+		if err != nil {
+			return "", db.WrapError("recheck widget session", err)
+		}
+		if !active {
+			return "", service.ErrUnauthorized
+		}
+	}
 	var replayID string
 	var priorMAC []byte
 	err = tx.QueryRowContext(ctx, `SELECT request_id, payload_mac FROM visitor_contact_create_replays

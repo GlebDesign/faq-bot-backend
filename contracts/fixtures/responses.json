@@ -1579,7 +1579,8 @@
       "consent_text": "Я согласен(на) передать мой email компании „Компания А“, чтобы она могла связаться со мной по этому вопросу"
     },
     "headers": {
-      "Cache-Control": "no-store"
+      "Cache-Control": "no-store",
+      "Access-Control-Allow-Origin": "https://shop.example.invalid"
     }
   },
   {
@@ -2603,7 +2604,8 @@
       "status": "received"
     },
     "headers": {
-      "Cache-Control": "no-store"
+      "Cache-Control": "no-store",
+      "Access-Control-Allow-Origin": "https://shop.example.invalid"
     }
   },
   {

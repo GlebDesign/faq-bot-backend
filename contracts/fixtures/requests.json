@@ -1045,7 +1045,7 @@
     "path": "/api/v1/widget/sessions",
     "headers": {
       "X-Request-ID": "req_demo",
-      "If-Match": "\"1\"",
+      "Origin": "https://shop.example.invalid",
       "Content-Type": "application/json"
     },
     "body": {
@@ -1059,7 +1059,7 @@
     "path": "/api/v1/widget/sessions",
     "headers": {
       "X-Request-ID": "req_demo",
-      "If-Match": "\"1\"",
+      "Origin": "https://shop.example.invalid",
       "Content-Type": "application/json"
     },
     "body": {
@@ -1753,6 +1753,7 @@
     "headers": {
       "X-Request-ID": "req_demo",
       "Idempotency-Key": "op_demo_1",
+      "Origin": "https://shop.example.invalid",
       "Content-Type": "application/json",
       "Authorization": "Bearer fixture-placeholder-not-a-credential"
     },

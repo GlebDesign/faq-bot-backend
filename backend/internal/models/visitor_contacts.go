@@ -3,11 +3,13 @@ package models
 import "time"
 
 type VerifiedWidgetSession struct {
+	TokenHash      [32]byte
 	AccountID      string
 	AgentID        string
 	VisitorID      string
 	ConversationID string
 	ConsentVersion string
+	Origin         string
 }
 
 type VisitorContactCreate struct {
