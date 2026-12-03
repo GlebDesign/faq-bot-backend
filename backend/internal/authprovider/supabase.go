@@ -22,7 +22,7 @@ type Supabase struct {
 }
 
 func NewSupabase(base, key string) *Supabase {
-	return &Supabase{base: strings.TrimRight(base, "/"), key: key, client: &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	return &Supabase{base: strings.TrimRight(base, "/"), key: key, client: &http.Client{Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 }
 
 func (s *Supabase) Authenticate(ctx context.Context, email, password string, register bool) (string, error) {
