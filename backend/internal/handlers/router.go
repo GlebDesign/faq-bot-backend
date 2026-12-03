@@ -22,6 +22,8 @@ var requestIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,80}$`)
 
 func NewHandler(health *Health, endpoints ...http.Handler) http.Handler {
 	mux := http.NewServeMux()
+	var widgetSessions *WidgetSessionHandler
+	var publicContacts *VisitorContactHandler
 	for _, endpoint := range endpoints {
 		switch h := endpoint.(type) {
 		case *AuthHandler:
@@ -53,9 +55,11 @@ func NewHandler(health *Health, endpoints ...http.Handler) http.Handler {
 				mux.Handle(visitorContactListPath, h)
 				mux.Handle(visitorContactDetailPath, h)
 				if h.widget != nil {
-					mux.Handle(visitorContactCreatePath, h)
+					publicContacts = h
 				}
 			}
+		case *WidgetSessionHandler:
+			widgetSessions = h
 		case *AgentHandler:
 			if h != nil {
 				mux.Handle("/api/v1/agents", h)
@@ -72,6 +76,16 @@ func NewHandler(health *Health, endpoints ...http.Handler) http.Handler {
 				mux.Handle("/api/v1/agents/{id}/widget-settings/reset", h)
 			}
 		}
+	}
+	if widgetSessions != nil {
+		mux.Handle(widgetSessionsPath, widgetSessions.cors(widgetSessions))
+	}
+	if publicContacts != nil {
+		var endpoint http.Handler = publicContacts
+		if widgetSessions != nil {
+			endpoint = widgetSessions.cors(endpoint)
+		}
+		mux.Handle(visitorContactCreatePath, endpoint)
 	}
 	for _, path := range []string{"/health/startup", "/health/ready", "/health/live"} {
 		mux.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {

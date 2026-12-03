@@ -1594,36 +1594,36 @@ paths:
   "/api/v1/widget/sessions":
     post:
       operationId: createWidgetSession
-      x-implementation-status: planned
+      x-implementation-status: implemented
       summary: Сессия опубликованного виджета
       tags:
         - public
-      description: 'Первичная анонимная выдача visitor session не участвует в обычном бизнес-replay: до выдачи нет доверенного visitor actor. Bearer token response не сохраняется и не возвращается другому запросу по Idempotency-Key. Проверяются опубликованный агент и допустимый origin; signature policy партнёра отдельно требует BE-055.'
+      description: >-
+        Требуется точный Origin из списка источников для этого агента.
+        Ответ содержит опубликованные настройки, согласие и bearer-токен на 30 минут.
+        Каждый успешный запрос создаёт новый диалог и сессию. Idempotency-Key не влияет на выдачу.
+        Браузерный CORS preflight поддерживается для разрешённых источников.
       security: []
       x-permission: public
       parameters:
         - $ref: '#/components/parameters/RequestID'
+        - name: Origin
+          in: header
+          required: true
+          schema:
+            type: string
+            maxLength: 255
       responses:
         '201':
           "$ref": "#/components/responses/WidgetSession"
         '400':
           "$ref": "#/components/responses/400"
-        '401':
-          "$ref": "#/components/responses/401"
         '403':
           "$ref": "#/components/responses/403"
         '404':
           "$ref": "#/components/responses/404"
-        '429':
-          "$ref": "#/components/responses/429"
         '500':
           "$ref": "#/components/responses/500"
-        '409':
-          "$ref": "#/components/responses/409"
-        '422':
-          "$ref": "#/components/responses/422"
-        '503':
-          "$ref": "#/components/responses/503"
       requestBody:
         required: true
         content:
@@ -2451,7 +2451,7 @@ paths:
   "/api/v1/widget/conversations/{id}/contact-requests":
     post:
       operationId: createContactRequest
-      x-implementation-status: planned
+      x-implementation-status: implemented
       summary: Заявка посетителя компании
       tags:
         - widget
@@ -2467,7 +2467,7 @@ paths:
         с заявкой даёт 409 conflict. Отказ или закрытие формы не создаёт заявку,
         сохраняет доступ к чату и не влияет на запись unanswered. Успех возвращает
         201 с квитанцией received без email.
-        Публичный маршрут включается после подключения проверенной сессии BE-035.
+        Просроченная или отозванная сессия даёт 401. Если браузер передал Origin, он должен совпадать с источником сессии.
         За десять минут можно создать до пяти новых заявок на сессию виджета.
         Превышение даёт 429. Повторы не расходуют лимит.
         Заявка асинхронна. Приложение не отправляет письма. Email исключён из логов,

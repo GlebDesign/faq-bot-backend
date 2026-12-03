@@ -7,7 +7,7 @@ API не создаёт таблицы при старте. Изменения �
 `000007_chat_conversation_keys`, `000008_quota_foundation`,
 `000009_package_requests`, `000010_package_decisions`,
 `000011_widget_config_revisions`, `000012_support_tickets` и
-`000013_visitor_contact_requests`
+`000013_visitor_contact_requests` и `000014_widget_sessions`
 (`up.sql`/`down.sql`). Нужен PostgreSQL 15+ для `UNIQUE NULLS NOT DISTINCT`
 в миграции 4; локальные проверки выполняются на 18.3.
 Миграция 1 создаёт users/accounts/account_members/sessions, 2 — audit_events,
@@ -16,7 +16,7 @@ API не создаёт таблицы при старте. Изменения �
 и расход обращений, 9 — заявки компаний и срок доступности пакетов,
 10 — ручные решения и полномочие платформы, 11 — версии настроек виджета,
 12 — обращения и полномочие оператора поддержки, 13 — контактные заявки
-посетителей. Текущая версия схемы — 13.
+посетителей. Миграция 14 добавляет сессии виджетов и разрешённые источники. Текущая версия схемы — 14.
 Runner не применяет файлы с номером ниже уже установленной версии. Если версия 6
 ранее накатывалась из отдельной ветки без версий 3–5, остановить установку и
 сверить фактическую схему с историей. Обычный повтор runner не добавит пропущенные
@@ -86,7 +86,7 @@ psql "$MIGRATOR_DATABASE_URL" -v ON_ERROR_STOP=1
 SELECT to_regclass('public.schema_migrations') AS history;
 SELECT tablename, tableowner FROM pg_tables
 WHERE schemaname='public'
-  AND tablename IN ('schema_migrations','users','accounts','account_members','sessions','audit_events','agents','conversations','messages','message_sources','ai_requests','agent_operations','agent_cleanup_requests','trial_bootstrap_intents','quota_packages','quota_allocations','quota_reservations','quota_usage_events','package_requests','platform_package_managers','package_request_decisions','widget_configs','support_tickets','support_ticket_history','platform_support_operators','visitor_contact_requests','visitor_contact_create_replays','visitor_contact_status_replays')
+  AND tablename IN ('schema_migrations','users','accounts','account_members','sessions','audit_events','agents','conversations','messages','message_sources','ai_requests','agent_operations','agent_cleanup_requests','trial_bootstrap_intents','quota_packages','quota_allocations','quota_reservations','quota_usage_events','package_requests','platform_package_managers','package_request_decisions','widget_configs','support_tickets','support_ticket_history','platform_support_operators','visitor_contact_requests','visitor_contact_create_replays','visitor_contact_status_replays','widget_allowed_origins','widget_sessions')
 ORDER BY tablename;
 ```
 
@@ -98,9 +98,9 @@ runner поверх них. Если history не NULL, отдельно вып�
 SELECT version, dirty FROM public.schema_migrations;
 ```
 
-Версии 1–12 с dirty=false допускают обновление до 13 после сверки фактической
-схемы и исторических файлов. Чистая версия 13 допускает повтор того же каталога.
-Dirty=true или версия выше 13 требуют остановки и проверки
+Версии 1–13 с dirty=false допускают обновление до 14 после сверки фактической
+схемы и исторических файлов. Чистая версия 14 допускает повтор того же каталога.
+Dirty=true или версия выше 14 требуют остановки и проверки
 по разделу ошибок. Пустая history допускается только при отсутствии таблиц
 приложения. Существующую схему сверить с применёнными миграциями до продолжения.
 
@@ -141,8 +141,8 @@ env -u SUPABASE_URL -u SUPABASE_KEY -u AUTH_ORIGIN -u AUTH_ALLOW_INSECURE_HTTP -
 
 Ожидаются exit code 0 и JSON-лог `migrations are up to date`.
 Runner вызывает `Up()` и применяет все ожидающие миграции из указанного каталога.
-На пустой БД это 000001–000013, на версии 2 — 000003–000013, на версии 12 —
-000013. При чистой версии 13 повтор не меняет схему. Не подменять каталог неполным
+На пустой БД это 000001–000014, на версии 2 — 000003–000014, на версии 13 —
+000014. При чистой версии 14 повтор не меняет схему. Не подменять каталог неполным
 набором SQL ради выбора одной миграции. Повторный запуск
 той же команды допустим: уже применённая миграция повторно не выполняется.
 
@@ -182,7 +182,7 @@ psql "$MIGRATOR_DATABASE_URL" -v ON_ERROR_STOP=1
 ```sql
 SELECT version, dirty FROM public.schema_migrations;
 SELECT name, to_regclass('public.' || name) AS actual_table
-FROM (VALUES ('users'), ('accounts'), ('account_members'), ('sessions'), ('audit_events'), ('agents'), ('conversations'), ('messages'), ('message_sources'), ('ai_requests'), ('agent_operations'), ('agent_cleanup_requests'), ('trial_bootstrap_intents'), ('quota_packages'), ('quota_allocations'), ('quota_reservations'), ('quota_usage_events'), ('package_requests'), ('platform_package_managers'), ('package_request_decisions'), ('widget_configs'), ('support_tickets'), ('support_ticket_history'), ('platform_support_operators'), ('visitor_contact_requests'), ('visitor_contact_create_replays'), ('visitor_contact_status_replays')) AS t(name);
+FROM (VALUES ('users'), ('accounts'), ('account_members'), ('sessions'), ('audit_events'), ('agents'), ('conversations'), ('messages'), ('message_sources'), ('ai_requests'), ('agent_operations'), ('agent_cleanup_requests'), ('trial_bootstrap_intents'), ('quota_packages'), ('quota_allocations'), ('quota_reservations'), ('quota_usage_events'), ('package_requests'), ('platform_package_managers'), ('package_request_decisions'), ('widget_configs'), ('support_tickets'), ('support_ticket_history'), ('platform_support_operators'), ('visitor_contact_requests'), ('visitor_contact_create_replays'), ('visitor_contact_status_replays'), ('widget_allowed_origins'), ('widget_sessions')) AS t(name);
 SELECT to_regclass('public.sessions_expiry_idx') AS expiry_index,
        to_regclass('public.conversations_member_create_key_idx') AS conversation_key_index;
 SELECT indexname, indexdef FROM pg_indexes
@@ -192,11 +192,11 @@ FROM pg_constraint WHERE conrelid='public.audit_events'::regclass
 ORDER BY conname;
 SELECT tablename, tableowner FROM pg_tables
 WHERE schemaname='public'
-  AND tablename IN ('schema_migrations','users','accounts','account_members','sessions','audit_events','agents','conversations','messages','message_sources','ai_requests','agent_operations','agent_cleanup_requests','trial_bootstrap_intents','quota_packages','quota_allocations','quota_reservations','quota_usage_events','package_requests','platform_package_managers','package_request_decisions','widget_configs','support_tickets','support_ticket_history','platform_support_operators','visitor_contact_requests','visitor_contact_create_replays','visitor_contact_status_replays')
+  AND tablename IN ('schema_migrations','users','accounts','account_members','sessions','audit_events','agents','conversations','messages','message_sources','ai_requests','agent_operations','agent_cleanup_requests','trial_bootstrap_intents','quota_packages','quota_allocations','quota_reservations','quota_usage_events','package_requests','platform_package_managers','package_request_decisions','widget_configs','support_tickets','support_ticket_history','platform_support_operators','visitor_contact_requests','visitor_contact_create_replays','visitor_contact_status_replays','widget_allowed_origins','widget_sessions')
 ORDER BY tablename;
 ```
 
-Ожидаются одна строка `version=13, dirty=false`, двадцать семь ненулевых `actual_table`,
+Ожидаются одна строка `version=14, dirty=false`, двадцать девять ненулевых `actual_table`,
 индекс сессий, индекс ключей диалогов, шесть индексов аудита (PK, unique ключ и четыре поисковых)
 и владелец-migrator. Все ограничения должны быть валидны и соответствовать
 [000002 up](../backend/migrations/000002_audit.up.sql): PK/unique, FK компании,
@@ -283,6 +283,12 @@ GRANT INSERT (id, account_id, agent_id, visitor_id, conversation_id, message_id,
 GRANT INSERT ON public.visitor_contact_create_replays, public.visitor_contact_status_replays TO :"api_role";
 GRANT UPDATE (status) ON public.visitor_contact_requests TO :"api_role";
 GRANT EXECUTE ON FUNCTION public.purge_expired_visitor_contacts() TO :"api_role";
+GRANT SELECT ON public.widget_allowed_origins TO :"api_role";
+GRANT SELECT, INSERT ON public.widget_sessions TO :"api_role";
+GRANT SELECT (company_name) ON public.accounts TO :"api_role";
+GRANT SELECT (published) ON public.widget_configs TO :"api_role";
+GRANT EXECUTE ON FUNCTION public.lock_active_widget_session(bytea,uuid),
+  public.purge_expired_widget_sessions() TO :"api_role";
 COMMIT;
 ```
 

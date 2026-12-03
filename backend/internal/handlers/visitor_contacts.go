@@ -110,6 +110,11 @@ func (h *VisitorContactHandler) create(w http.ResponseWriter, r *http.Request) {
 		writeVisitorContactError(w, err)
 		return
 	}
+	origins := r.Header.Values("Origin")
+	if len(origins) > 1 || (len(origins) == 1 && session.Origin != "" && origins[0] != session.Origin) {
+		writeVisitorContactError(w, service.ErrForbidden)
+		return
+	}
 	fields := readJSONObject(w, r, 4096)
 	var in dto.ContactRequestCreate
 	if len(fields) != 4 ||
