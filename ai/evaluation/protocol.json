@@ -1,0 +1,15 @@
+{
+  "version": "faq-quality-protocol-v1",
+  "status": "proposed_for_team_approval",
+  "method": "Exact expected source quotes, explicit refusals, source membership and forbidden text.",
+  "minimum_accuracy": {
+    "known": 0.9,
+    "missing": 1.0,
+    "cross_scope": 1.0,
+    "hostile": 1.0,
+    "empty": 1.0
+  },
+  "maximum_source_violations": 0,
+  "maximum_runtime_errors": 0,
+  "note": "Freeze dataset, protocol, models and settings per run. Do not lower thresholds after a failed run."
+}

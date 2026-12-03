@@ -20,7 +20,7 @@ foreach ($taskCandidate in $taskCandidates) {
     } catch { }
 }
 if (-not $taskBasePython) {
-    throw 'Нужен Python 3.11+. Укажи путь: .\setup.ps1 -Python C:\Python312\python.exe'
+    throw 'Python 3.11+ is required. Specify its path: .\setup.ps1 -Python C:\Python312\python.exe'
 }
 $taskOldTemp = $env:TEMP
 $taskOldTmp = $env:TMP
@@ -35,13 +35,15 @@ try {
     $taskVenvPython = Join-Path $PSScriptRoot '.venv\Scripts\python.exe'
     if (-not (Test-Path -LiteralPath $taskVenvPython)) {
         & $taskBasePython -m venv (Join-Path $PSScriptRoot '.venv')
-        if ($LASTEXITCODE -ne 0) { throw 'Не удалось создать виртуальное окружение.' }
+        if ($LASTEXITCODE -ne 0) { throw 'Failed to create the virtual environment.' }
     }
     & $taskVenvPython -m pip install --disable-pip-version-check -r (Join-Path $PSScriptRoot 'requirements.lock.txt')
-    if ($LASTEXITCODE -ne 0) { throw 'Не удалось установить закреплённые зависимости.' }
+    if ($LASTEXITCODE -ne 0) { throw 'Failed to install the pinned dependencies.' }
     & $taskVenvPython -m pip install --disable-pip-version-check --no-deps -e $PSScriptRoot
-    if ($LASTEXITCODE -ne 0) { throw 'Не удалось установить AI-модуль.' }
-    Write-Host 'Окружение готово. Запуск: .\run.ps1 demo'
+    if ($LASTEXITCODE -ne 0) { throw 'Failed to install the AI module.' }
+    & $taskVenvPython (Join-Path $PSScriptRoot 'scripts\setup_tokenizer.py')
+    if ($LASTEXITCODE -ne 0) { throw 'Failed to prepare the pinned tokenizer.' }
+    Write-Host 'Environment ready. Run: .\run.ps1 demo'
 } finally {
     $env:TEMP = $taskOldTemp
     $env:TMP = $taskOldTmp

@@ -6,6 +6,12 @@ from pydantic import Field, model_validator
 from faq_ai.models import AppError, StrictModel
 
 
+def require_local_tracing():
+    if any(os.getenv(key, "").lower() in {"true", "1"} for key in
+           ("LANGCHAIN_TRACING_V2", "LANGSMITH_TRACING", "LANGCHAIN_TRACING")):
+        raise AppError("configuration_error", "Disable external LangSmith tracing for the local prototype.")
+
+
 class Settings(StrictModel):
     ollama_base_url: str = "http://127.0.0.1:11434"
     llm_model: str = ""
@@ -30,11 +36,16 @@ class Settings(StrictModel):
     embedding_dimension: int | None = Field(default=None, ge=1, le=8192)
     embedding_batch_size: int = Field(default=16, ge=1, le=128)
     model_concurrency: int = Field(default=1, ge=1, le=16)
+    tokenizer_manifest: str = "tokenizers/qwen3-4b.json"
+    generation_concurrency: int = Field(default=1, ge=1, le=16)
+    generation_queue_timeout: float = Field(default=0, ge=0, le=30)
 
     @model_validator(mode="after")
     def validate_limits(self):
         if self.chunk_overlap >= self.chunk_size:
             raise ValueError("CHUNK_OVERLAP must be smaller than CHUNK_SIZE")
+        if self.llm_max_tokens + 64 >= self.llm_context_tokens:
+            raise ValueError("LLM_MAX_TOKENS must leave space for input in LLM_CONTEXT_TOKENS")
         url = urlparse(self.ollama_base_url)
         if url.scheme not in {"http", "https"} or not url.hostname or url.username or url.password or url.query or url.fragment:
             raise ValueError("OLLAMA_BASE_URL must be an HTTP(S) URL without credentials, query or fragment")
@@ -59,9 +70,13 @@ class Settings(StrictModel):
             "embedding_dimension": "EMBEDDING_DIMENSION",
             "embedding_batch_size": "EMBEDDING_BATCH_SIZE",
             "model_concurrency": "MODEL_CONCURRENCY",
+            "generation_concurrency": "GENERATION_CONCURRENCY",
+            "tokenizer_manifest": "LLM_TOKENIZER_MANIFEST",
+            "generation_queue_timeout": "GENERATION_QUEUE_TIMEOUT",
         }
         return cls(**{key: os.environ[env] for key, env in fields.items() if env in os.environ})
 
     def require_models(self):
+        require_local_tracing()
         if not self.llm_model.strip() or not self.embedding_model.strip():
             raise AppError("configuration_error", "Задай LLM_MODEL и EMBEDDING_MODEL или запусти demo.")

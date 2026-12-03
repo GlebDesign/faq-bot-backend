@@ -1,20 +1,21 @@
 import hashlib
 import json
-import time
 from pathlib import Path
 
 from langchain_core.prompts import ChatPromptTemplate
-from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from faq_ai.backends import Backend, EXTRACTIVE_PROMPT
-from faq_ai.config import Settings
+from faq_ai.config import Settings, require_local_tracing
 from faq_ai.models import Answer, AnswerDraft, AppError, Scope, Source
+from faq_ai.metrics import RequestMetrics
+from faq_ai.parsers import ParseError, chunks_for, parse_bytes, parse_isolated
 from faq_ai.store import Store, unit_vector
 
 
 PROMPT = ChatPromptTemplate.from_messages([("system", EXTRACTIVE_PROMPT), ("human", "{payload}")])
-PROMPT_VERSION = "faq-extractive-v1"
+PROMPT_VERSION = "faq-extractive-v2"
 MAX_DOCUMENT_BYTES = 2_000_000
+MAX_BINARY_DOCUMENT_BYTES = 10_000_000
 
 
 def digest(text: str) -> str:
@@ -28,11 +29,9 @@ def validate_id(value: str):
 
 class RagService:
     def __init__(self, store: Store, backend: Backend, settings: Settings):
+        require_local_tracing()
         self.store, self.backend, self.settings = store, backend, settings
-        self.splitter = RecursiveCharacterTextSplitter(
-            chunk_size=settings.chunk_size, chunk_overlap=settings.chunk_overlap,
-            add_start_index=True,
-        )
+
 
     def embed(self, texts: list[str] | str) -> list[list[float]]:
         try:
@@ -52,20 +51,25 @@ class RagService:
 
     def ingest(self, scope: Scope, path: Path, document_id: str) -> dict:
         validate_id(document_id)
-        if path.suffix.lower() not in {".txt", ".md"}:
-            raise AppError("unsupported_format", "Прототип поддерживает только UTF-8 TXT/MD.")
+        kind = path.suffix.lower().lstrip(".")
+        if kind not in {"txt", "md", "pdf", "docx"}:
+            raise AppError("unsupported_format", "Supported formats: UTF-8 TXT/MD, text PDF and DOCX.")
+        limit = MAX_DOCUMENT_BYTES if kind in {"txt", "md"} else MAX_BINARY_DOCUMENT_BYTES
         try:
             with path.open("rb") as file:
-                raw = file.read(MAX_DOCUMENT_BYTES + 1)
+                raw = file.read(limit + 1)
         except OSError as exc:
-            raise AppError("file_error", "Не удалось прочитать файл.") from exc
-        if len(raw) > MAX_DOCUMENT_BYTES:
-            raise AppError("file_too_large", "Файл превышает лимит 2 MB.")
+            raise AppError("file_error", "Cannot read source file.") from exc
+        if len(raw) > limit:
+            raise AppError("file_too_large", "Source exceeds its format's byte limit.")
         try:
-            text = raw.decode("utf-8-sig")
-        except UnicodeDecodeError as exc:
-            raise AppError("invalid_encoding", "Сохрани файл в UTF-8.") from exc
-        return self._index_text(scope, text, document_id, path.name)
+            sections = (parse_isolated(raw, kind) if kind in {"pdf", "docx"}
+                        else parse_bytes(raw, kind))
+        except ParseError as exc:
+            if exc.code == "empty_document":
+                raise AppError("invalid_document", "Source text is empty.") from exc
+            raise
+        return self._index_sections(scope, sections, document_id, path.name)
 
     def ingest_text(self, scope: Scope, text: str, document_id: str, name: str) -> dict:
         validate_id(document_id)
@@ -80,28 +84,50 @@ class RagService:
             raise AppError("file_too_large", "Текст превышает лимит 2 MB в UTF-8.")
         return self._index_text(scope, text, document_id, name)
 
-    def _index_text(self, scope: Scope, text: str, document_id: str, source_name: str) -> dict:
-        text = text.replace("\r\n", "\n").replace("\r", "\n")
+    def _index_text(self, scope, text, document_id, source_name):
         if not text.strip() or "\x00" in text:
-            raise AppError("invalid_document", "Текст пустой или содержит бинарные данные.")
-        documents = self.splitter.create_documents([text])
-        if not documents or len(documents) > 1000:
-            raise AppError("document_limit", "Документ должен содержать от 1 до 1000 фрагментов.")
-        fingerprint = digest(json.dumps([text, source_name, self.backend.embedding_key,
-                                         self.settings.chunk_size, self.settings.chunk_overlap], ensure_ascii=False))
-        chunks = [{"chunk_id": digest(f"{document_id}:{fingerprint}:{i}"), "content": doc.page_content,
-                   "start_char": doc.metadata["start_index"]} for i, doc in enumerate(documents)]
+            raise AppError("invalid_document", "Text is empty or contains binary characters.")
+        return self._index_sections(scope, parse_bytes(text.encode("utf-8"), "text"), document_id, source_name)
+
+    def _index_sections(self, scope, sections, document_id, source_name):
+        fingerprint = digest(json.dumps([
+            "parser-chunks-v2", [(s.text, s.page, s.heading, s.offset) for s in sections],
+            source_name, self.backend.embedding_key, self.settings.chunk_size, self.settings.chunk_overlap,
+        ], ensure_ascii=False))
+        try:
+            chunks = chunks_for(sections, document_id, fingerprint,
+                                self.settings.chunk_size, self.settings.chunk_overlap)
+        except ParseError as exc:
+            if exc.code == "chunk_limit":
+                raise AppError("document_limit", "Source exceeds the 1000 chunk limit.") from exc
+            raise
         vectors = self.embed([chunk["content"] for chunk in chunks])
         revision = self.store.replace(scope, document_id, source_name, fingerprint,
                                       self.backend.embedding_key, chunks, vectors)
         return {"document_id": document_id, "chunks": len(chunks), "knowledge_version": revision,
                 "backend": self.backend.name, "embedding_key": self.backend.embedding_key}
 
-    def ask(self, scope: Scope, question: str) -> Answer:
+    def ask(self, scope: Scope, question: str, control=None) -> Answer:
+        metrics = RequestMetrics()
+        try:
+            if control is not None:
+                control.check()
+            return self._ask(scope, question, metrics, control)
+        except AppError as exc:
+            metrics.finish(exc.code)
+            raise
+
+    def _ask(self, scope, question, metrics, control):
         if not question.strip() or len(question) > 2000:
             raise AppError("invalid_input", "Вопрос должен содержать 1–2000 символов.")
-        started = time.perf_counter()
-        revision, chunks = self.store.snapshot(scope)
+        try:
+            question.encode("utf-8")
+        except UnicodeEncodeError as exc:
+            raise AppError("invalid_input", "Question must contain valid UTF-8 text.") from exc
+        if "\x00" in question:
+            raise AppError("invalid_input", "Question contains a binary character.")
+        with metrics.measure("snapshot"):
+            revision, chunks = self.store.snapshot(scope)
 
         def result(reason, claims=None, sources=None, usage=None):
             if self.store.revision(scope) != revision:
@@ -109,7 +135,10 @@ class RagService:
             usage = usage or {}
             available = all(type(usage.get(k)) is int and usage[k] >= 0
                             for k in ("input_tokens", "output_tokens"))
+            stages, elapsed = metrics.finish(reason, bool(claims))
             return Answer(
+                request_id=metrics.request_id, stage_ms=stages,
+                prompt_tokens=usage.get("_prompt_tokens"),
                 answer="\n".join(f"{c.quote} [{i}]"
                                  for i, c in enumerate(claims, 1))
                        if claims else "В доступных материалах нет подтверждённого ответа на этот вопрос.",
@@ -120,28 +149,32 @@ class RagService:
                 usage_available=available,
                 input_tokens=usage["input_tokens"] if available else None,
                 output_tokens=usage["output_tokens"] if available else None,
-                elapsed_ms=round((time.perf_counter() - started) * 1000, 2),
+                elapsed_ms=elapsed,
             )
 
         if not chunks:
             return result("empty_knowledge")
         if any(c["embedding_key"] != self.backend.embedding_key for c in chunks):
             raise AppError("stale_index", "Индекс построен другой embedding-конфигурацией. Переиндексируй все документы агента.")
-        query = self.embed(question)[0]
+        with metrics.measure("embedding"):
+            query = self.embed(question)[0]
+        if control is not None:
+            control.check()
         if any(c["dimension"] != len(query) for c in chunks):
             raise AppError("stale_index", "Размерность embeddings изменилась. Нужна переиндексация.")
-        ranked = []
-        for chunk in chunks:
-            vector = json.loads(chunk["vector"])
-            score = sum(a * b for a, b in zip(query, vector, strict=True))
-            if score >= self.settings.min_score:
-                ranked.append({**chunk, "score": score})
-        ranked.sort(key=lambda c: (-c["score"], c["chunk_id"]))
-        selected, budget = [], self.settings.context_chars
-        for chunk in ranked[:self.settings.top_k]:
-            if len(chunk["content"]) <= budget:
-                selected.append(chunk)
-                budget -= len(chunk["content"])
+        with metrics.measure("retrieval"):
+            ranked = []
+            for chunk in chunks:
+                vector = json.loads(chunk["vector"])
+                score = sum(a * b for a, b in zip(query, vector, strict=True))
+                if score >= self.settings.min_score:
+                    ranked.append({**chunk, "score": score})
+            ranked.sort(key=lambda c: (-c["score"], c["chunk_id"]))
+            selected, budget = [], self.settings.context_chars
+            for chunk in ranked[:self.settings.top_k]:
+                if len(chunk["content"]) <= budget:
+                    selected.append(chunk)
+                    budget -= len(chunk["content"])
         if not selected:
             return result("insufficient_evidence")
         # Short request-local references reduce copying errors; public results keep real IDs.
@@ -149,17 +182,32 @@ class RagService:
         payload = json.dumps({"question": question, "sources": [
             {"chunk_id": reference, "text": chunk["content"]} for reference, chunk in by_id.items()
         ]}, ensure_ascii=False)
-        draft, usage = (PROMPT | self.backend.generator).invoke({"payload": payload})
+        with metrics.measure("generation"):
+            draft, usage = (PROMPT | self.backend.generator).invoke(
+                {"payload": payload}, config={"configurable": {"call_control": control}})
+        if control is not None:
+            control.check()
+        for key in ("queue", "inference"):
+            value = usage.get(f"_{key}_ms") if isinstance(usage, dict) else None
+            if type(value) in (float, int) and value >= 0:
+                metrics.stages[key] = value
+        with metrics.measure("validation"):
+            reason, claims, sources = self._validate_draft(draft, by_id)
+        return result(reason, claims, sources, usage)
+
+    @staticmethod
+    def _validate_draft(draft, by_id):
         if not isinstance(draft, AnswerDraft):
-            raise AppError("invalid_model_output", "Модель вернула неверную структуру.")
+            raise AppError("invalid_model_output", "Model returned an invalid answer structure.")
         if not draft.has_answer:
-            return result("insufficient_evidence", usage=usage)
+            return "insufficient_evidence", None, []
         sources = []
         for claim in draft.claims:
             chunk = by_id.get(claim.chunk_id)
             if chunk is None or " ".join(claim.quote.split()) not in " ".join(chunk["content"].split()):
-                return result("invalid_citations", usage=usage)
+                return "invalid_citations", None, []
             sources.append(Source(document_id=chunk["document_id"], chunk_id=chunk["chunk_id"],
                                   filename=chunk["filename"], start_char=chunk["start_char"],
-                                  quote=claim.quote, score=round(chunk["score"], 5)))
-        return result("answered", draft.claims, sources, usage)
+                                  quote=claim.quote, score=round(chunk["score"], 5),
+                                  page=chunk.get("page", 0), heading=chunk.get("heading", "")))
+        return "answered", draft.claims, sources

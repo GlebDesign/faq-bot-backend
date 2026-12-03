@@ -41,6 +41,8 @@ class Source(StrictModel):
     start_char: int
     quote: str
     score: float
+    page: int = Field(default=0, ge=0)
+    heading: str = Field(default="", max_length=200)
 
 
 class Answer(StrictModel):
@@ -57,3 +59,6 @@ class Answer(StrictModel):
     input_tokens: int | None = None
     output_tokens: int | None = None
     elapsed_ms: float = 0
+    request_id: str = ""
+    stage_ms: dict[str, float] = Field(default_factory=dict)
+    prompt_tokens: int | None = None

@@ -1,0 +1,15 @@
+{
+  "repository": "https://github.com/GlebDesign/faq-bot-backend",
+  "pull_request": 16,
+  "commit": "6139d558118ff9b29126ce5217e341891daa6665",
+  "files": {
+    "proto/faq/ai/v1/ai.proto": {
+      "upstream_path": "contracts/proto/faq/ai/v1/ai.proto",
+      "sha256_lf": "11947140ff1d1dd537303a2f33768ad8253bc029504b182c05d6101582a90c04"
+    },
+    "fixtures.json": {
+      "upstream_path": "contracts/ai/fixtures.json",
+      "sha256_lf": "1a03eaf4eadb61b8f0a877bd65fa53b9d50f9fb308425f5e585e94585c0cb917"
+    }
+  }
+}

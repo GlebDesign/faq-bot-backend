@@ -14,8 +14,13 @@ try {
             [Environment]::SetEnvironmentVariable($taskKey, $taskDefaults[$taskKey], 'Process')
         }
     }
-    if ($CliArgs.Count -eq 1 -and $CliArgs[0] -in @('verify', 'verify-refusal')) {
-        $taskCheck = if ($CliArgs[0] -eq 'verify') { 'verify_local.py' } else { 'verify_refusal.py' }
+    if ($CliArgs.Count -eq 1 -and $CliArgs[0] -in @('verify', 'verify-refusal', 'verify-generation', 'verify-grpc-container')) {
+        $taskCheck = switch ($CliArgs[0]) {
+            'verify' { 'verify_local.py' }
+            'verify-refusal' { 'verify_refusal.py' }
+            'verify-generation' { 'verify_generation.py' }
+            'verify-grpc-container' { 'verify_grpc_container.py' }
+        }
         $env:PYTHONUTF8 = '1'
         & (Join-Path $PSScriptRoot '.venv\Scripts\python.exe') (Join-Path $PSScriptRoot "scripts\$taskCheck")
     } else {
