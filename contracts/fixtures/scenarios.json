@@ -78,6 +78,14 @@
       [
         0,
         "response",
+        "/body/consent_version",
+        2,
+        "request",
+        "/body/consent_version"
+      ],
+      [
+        0,
+        "response",
         "/body/conversation_id",
         1,
         "request",

@@ -63,7 +63,7 @@ type ContactRequest struct {
 	AgentID        string `json:"agent_id"`
 	ConversationID string `json:"conversation_id"`
 	MessageID      string `json:"message_id"`
-	Contact        string `json:"contact"`
+	Contact        string `json:"contact,omitempty"`
 	ConsentVersion string `json:"consent_version"`
 	Status         string `json:"status"`
 	CreatedAt      string `json:"created_at"`

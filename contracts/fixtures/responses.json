@@ -1575,8 +1575,8 @@
         "placeholder": "Введите вопрос",
         "button_label": "Открыть чат"
       },
-      "consent_version": "draft-v1",
-      "consent_text": "Черновой текст: разрешаю передать контакт компании для ответа."
+      "consent_version": "v1",
+      "consent_text": "Я согласен(на) передать мой email компании „Компания А“, чтобы она могла связаться со мной по этому вопросу"
     },
     "headers": {
       "Cache-Control": "no-store"
@@ -2607,6 +2607,103 @@
     }
   },
   {
+    "name": "createContactRequest.replay",
+    "method": "POST",
+    "path": "/api/v1/widget/conversations/conv_a1/contact-requests",
+    "status": 201,
+    "body": {
+      "request_id": "lead_a1",
+      "status": "received"
+    },
+    "headers": {
+      "Cache-Control": "no-store"
+    }
+  },
+  {
+    "name": "createContactRequest.refused",
+    "method": "POST",
+    "path": "/api/v1/widget/conversations/conv_a1/contact-requests",
+    "status": 400,
+    "body": {
+      "code": "invalid_request",
+      "message": "Требуется согласие на передачу email",
+      "request_id": "req_demo"
+    },
+    "headers": {
+      "Cache-Control": "no-store"
+    }
+  },
+  {
+    "name": "createContactRequest.stale_consent_version",
+    "method": "POST",
+    "path": "/api/v1/widget/conversations/conv_a1/contact-requests",
+    "status": 422,
+    "body": {
+      "code": "consent_required",
+      "message": "Требуется согласие с актуальным текстом",
+      "request_id": "req_demo"
+    },
+    "headers": {
+      "Cache-Control": "no-store"
+    }
+  },
+  {
+    "name": "createContactRequest.sibling_agent",
+    "method": "POST",
+    "path": "/api/v1/widget/conversations/conv_a1/contact-requests",
+    "status": 404,
+    "body": {
+      "code": "not_found",
+      "message": "Диалог или сообщение не найдено",
+      "request_id": "req_demo"
+    },
+    "headers": {
+      "Cache-Control": "no-store"
+    }
+  },
+  {
+    "name": "createContactRequest.changed_payload",
+    "method": "POST",
+    "path": "/api/v1/widget/conversations/conv_a1/contact-requests",
+    "status": 409,
+    "body": {
+      "code": "idempotency_conflict",
+      "message": "Ключ уже использован для других данных",
+      "request_id": "req_demo"
+    },
+    "headers": {
+      "Cache-Control": "no-store"
+    }
+  },
+  {
+    "name": "createContactRequest.duplicate_message",
+    "method": "POST",
+    "path": "/api/v1/widget/conversations/conv_a1/contact-requests",
+    "status": 409,
+    "body": {
+      "code": "conflict",
+      "message": "Для сообщения уже есть заявка",
+      "request_id": "req_demo"
+    },
+    "headers": {
+      "Cache-Control": "no-store"
+    }
+  },
+  {
+    "name": "createContactRequest.rate_limited",
+    "method": "POST",
+    "path": "/api/v1/widget/conversations/conv_a1/contact-requests",
+    "status": 429,
+    "body": {
+      "code": "rate_limited",
+      "message": "Превышен лимит новых заявок",
+      "request_id": "req_demo"
+    },
+    "headers": {
+      "Cache-Control": "no-store"
+    }
+  },
+  {
     "name": "createContactRequest.forbidden",
     "method": "POST",
     "path": "/api/v1/widget/conversations/conv_a1/contact-requests",
@@ -2646,8 +2743,8 @@
           "agent_id": "agent_a1",
           "conversation_id": "conv_a1",
           "message_id": "msg_a1",
-          "contact": "SYNTHETIC_CONTACT",
-          "consent_version": "draft-v1",
+          "contact": "visitor@example.invalid",
+          "consent_version": "v1",
           "status": "new",
           "created_at": "2026-10-22T12:00:00Z"
         }
@@ -2709,10 +2806,42 @@
       "agent_id": "agent_a1",
       "conversation_id": "conv_a1",
       "message_id": "msg_a1",
-      "contact": "SYNTHETIC_CONTACT",
-      "consent_version": "draft-v1",
+      "contact": "visitor@example.invalid",
+      "consent_version": "v1",
       "status": "new",
       "created_at": "2026-10-22T12:00:00Z"
+    },
+    "headers": {
+      "Cache-Control": "no-store"
+    }
+  },
+  {
+    "name": "getContactRequest.expired",
+    "method": "GET",
+    "path": "/api/v1/contact-requests/lead_a1",
+    "status": 200,
+    "body": {
+      "id": "lead_a1",
+      "agent_id": "agent_a1",
+      "conversation_id": "conv_a1",
+      "message_id": "msg_a1",
+      "consent_version": "v1",
+      "status": "new",
+      "created_at": "2026-10-22T12:00:00Z"
+    },
+    "headers": {
+      "Cache-Control": "no-store"
+    }
+  },
+  {
+    "name": "getContactRequest.foreign_account",
+    "method": "GET",
+    "path": "/api/v1/contact-requests/lead_a1",
+    "status": 404,
+    "body": {
+      "code": "not_found",
+      "message": "Заявка не найдена",
+      "request_id": "req_demo"
     },
     "headers": {
       "Cache-Control": "no-store"
@@ -2756,10 +2885,24 @@
       "agent_id": "agent_a1",
       "conversation_id": "conv_a1",
       "message_id": "msg_a1",
-      "contact": "SYNTHETIC_CONTACT",
-      "consent_version": "draft-v1",
-      "status": "new",
+      "contact": "visitor@example.invalid",
+      "consent_version": "v1",
+      "status": "in_progress",
       "created_at": "2026-10-22T12:00:00Z"
+    },
+    "headers": {
+      "Cache-Control": "no-store"
+    }
+  },
+  {
+    "name": "updateContactRequest.invalid_transition",
+    "method": "PATCH",
+    "path": "/api/v1/contact-requests/lead_a1",
+    "status": 409,
+    "body": {
+      "code": "conflict",
+      "message": "Недопустимый переход статуса",
+      "request_id": "req_demo"
     },
     "headers": {
       "Cache-Control": "no-store"
@@ -2992,8 +3135,8 @@
         "placeholder": "Введите вопрос",
         "button_label": "Открыть чат"
       },
-      "consent_version": "draft-v1",
-      "consent_text": "Черновой текст: разрешаю передать контакт компании для ответа."
+      "consent_version": "v1",
+      "consent_text": "Я согласен(на) передать мой email компании „Компания А“, чтобы она могла связаться со мной по этому вопросу"
     },
     "headers": {
       "Cache-Control": "no-store"

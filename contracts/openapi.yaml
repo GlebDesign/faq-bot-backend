@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: FAQ Bot — кабинет и виджет
   version: 1.0.0-draft.4
-  description: 'BE-002. Canonical REST DTO. Draft: BE-001 использует Go session cookie и CSRF; кабинетная identity проверяется через локальную membership. BE-055 signature и BE-058 consent требуют отдельных решений. account_id = tenant_id, project = agent. Без checkout, SMTP и публичного Python/LLM. Проектируемый Go API должен проверять scope и audit write-in-tx. Числовые revisions int64. Лимиты проектируемых операций — предложения BE-002 для review; Auth фиксирует фактические byte limits.'
+  description: 'BE-002. Canonical REST DTO. Draft: BE-001 использует Go session cookie и CSRF; кабинетная identity проверяется через локальную membership. BE-055 signature требует отдельного решения. Политика контактных заявок зафиксирована в BE-058. account_id = tenant_id, project = agent. Без checkout, SMTP и публичного Python/LLM. Проектируемый Go API должен проверять scope и audit write-in-tx. Числовые revisions int64. Лимиты проектируемых операций — предложения BE-002 для review; Auth фиксирует фактические byte limits.'
 servers:
   - url: https://api.example.invalid
 paths:
@@ -2455,7 +2455,22 @@ paths:
       summary: Заявка посетителя компании
       tags:
         - widget
-      description: Только свой conversation/message и явное consent=true. Получатель account определяется сессией. consent_version сверяется с показанным текстом; отказ не создаёт lead, unanswered сохраняется независимо. Асинхронная заявка, не live оператор. Политика контактов/retention ожидает BE-058.
+      description: >-
+        Компания, агент и посетитель определяются проверенной сессией виджета.
+        Диалог и исходное сообщение должны принадлежать этой же сессии, иначе 404.
+        После проверки области доступа тот же Idempotency-Key с теми же данными
+        возвращает исходную квитанцию до сверки текущей версии согласия. Другие
+        данные с тем же ключом дают 409 idempotency_conflict. Для новой заявки
+        нужен только email, consent=true и активная consent_version из WidgetSession.
+        Запрос без consent=true даёт 400 invalid_request, запрос с устаревшей
+        версией согласия даёт 422 consent_required. Новый ключ для сообщения
+        с заявкой даёт 409 conflict. Отказ или закрытие формы не создаёт заявку,
+        сохраняет доступ к чату и не влияет на запись unanswered. Успех возвращает
+        201 с квитанцией received без email.
+        Частота новых заявок ограничена на сессию виджета, превышение даёт 429.
+        Порог и окно задаёт BE-051.
+        Заявка асинхронна. Приложение не отправляет письма. Email исключён из логов,
+        аналитики, аудита и данных для AI.
       security:
         - WidgetSession: []
       x-permission: widget
@@ -2488,7 +2503,7 @@ paths:
         '409':
           "$ref": "#/components/responses/409"
         '422':
-          "$ref": "#/components/responses/422"
+          "$ref": "#/components/responses/ContactConsentRequired"
         '503':
           "$ref": "#/components/responses/503"
       requestBody:
@@ -2499,9 +2514,9 @@ paths:
               "$ref": "#/components/schemas/ContactRequestCreate"
             example:
               message_id: msg_a1
-              contact: SYNTHETIC_CONTACT
+              contact: visitor@example.invalid
               consent: true
-              consent_version: draft-v1
+              consent_version: v1
   "/api/v1/contact-requests":
     get:
       operationId: listContactRequests
@@ -2509,7 +2524,9 @@ paths:
       summary: Входящие заявки компании
       tags:
         - member
-      description: Scope определяется проверенной identity. account_id/tenant_id из payload не принимаются; чужой ресурс возвращает 404.
+      description: >-
+        Список содержит заявки компании, определённой проверенной кабинетной сессией.
+        Email исключается из ответа через 30 дней с момента создания заявки.
       security:
         - CabinetIdentity: []
       x-permission: member
@@ -2539,7 +2556,10 @@ paths:
       summary: Контактная заявка
       tags:
         - member
-      description: Scope определяется проверенной identity. account_id/tenant_id из payload не принимаются; чужой ресурс возвращает 404.
+      description: >-
+        Члены компании читают заявки в пределах компании проверенной кабинетной сессии.
+        Идентификатор чужой заявки возвращает 404. Email исключается из ответа через
+        30 дней с момента создания заявки.
       security:
         - CabinetIdentity: []
       x-permission: member
@@ -2574,7 +2594,14 @@ paths:
       summary: Обработка заявки компании
       tags:
         - owner_or_admin
-      description: 'Только свой account: new → in_progress → closed, new → closed. Контакты не включать в analytics/audit metadata/logs.'
+      description: >-
+        Владелец или администратор текущей компании может выполнить переход
+        new → in_progress, in_progress → closed или new → closed. Идентификатор
+        чужой заявки возвращает 404. Недопустимый переход с новым ключом даёт
+        409 conflict. При точном повторе ключа повторно проверяются права и
+        возвращается исходный результат операции. Email исключается из всех
+        ответов, включая повтор PATCH, через 30 дней с момента создания заявки.
+        Отдельная копия email для повторов не хранится.
       security:
         - CabinetIdentity: []
       x-permission: owner_or_admin
@@ -2608,8 +2635,6 @@ paths:
           "$ref": "#/components/responses/500"
         '409':
           "$ref": "#/components/responses/409"
-        '422':
-          "$ref": "#/components/responses/422"
         '503':
           "$ref": "#/components/responses/503"
       requestBody:
@@ -3980,10 +4005,12 @@ components:
         widget_config:
           "$ref": "#/components/schemas/WidgetConfig"
         consent_version:
+          description: Активная версия текста согласия, которую виджет показывает до отправки заявки.
           type: string
           minLength: 1
           maxLength: 80
         consent_text:
+          description: Текст согласия с названием компании из проверенной сессии. Согласие по умолчанию выключено.
           type: string
           minLength: 1
           maxLength: 1000
@@ -4011,8 +4038,8 @@ components:
           icon_id: chat
           placeholder: Введите вопрос
           button_label: Открыть чат
-        consent_version: draft-v1
-        consent_text: 'Черновой текст: разрешаю передать контакт компании для ответа.'
+        consent_version: v1
+        consent_text: 'Я согласен(на) передать мой email компании „Компания А“, чтобы она могла связаться со мной по этому вопросу'
     MessageCreate:
       type: object
       additionalProperties: false
@@ -5006,6 +5033,8 @@ components:
           pattern: "^[A-Za-z0-9_-]+$"
         contact:
           type: string
+          format: email
+          pattern: '^[A-Za-z0-9_+%-]+(\.[A-Za-z0-9_+%-]+)*@[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$'
           minLength: 1
           maxLength: 254
         consent:
@@ -5018,9 +5047,9 @@ components:
           maxLength: 80
       example:
         message_id: msg_a1
-        contact: SYNTHETIC_CONTACT
+        contact: visitor@example.invalid
         consent: true
-        consent_version: draft-v1
+        consent_version: v1
     ContactReceipt:
       type: object
       additionalProperties: false
@@ -5048,7 +5077,6 @@ components:
         - agent_id
         - conversation_id
         - message_id
-        - contact
         - consent_version
         - status
         - created_at
@@ -5074,7 +5102,10 @@ components:
           maxLength: 80
           pattern: "^[A-Za-z0-9_-]+$"
         contact:
+          description: Email посетителя. Поле отсутствует по истечении 30 дней с момента создания заявки.
           type: string
+          format: email
+          pattern: '^[A-Za-z0-9_+%-]+(\.[A-Za-z0-9_+%-]+)*@[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$'
           minLength: 1
           maxLength: 254
         consent_version:
@@ -5097,8 +5128,8 @@ components:
         agent_id: agent_a1
         conversation_id: conv_a1
         message_id: msg_a1
-        contact: SYNTHETIC_CONTACT
-        consent_version: draft-v1
+        contact: visitor@example.invalid
+        consent_version: v1
         status: new
         created_at: '2026-10-22T12:00:00Z'
     ContactRequestPage:
@@ -5123,8 +5154,8 @@ components:
             agent_id: agent_a1
             conversation_id: conv_a1
             message_id: msg_a1
-            contact: SYNTHETIC_CONTACT
-            consent_version: draft-v1
+            contact: visitor@example.invalid
+            consent_version: v1
             status: new
             created_at: '2026-10-22T12:00:00Z'
         next_cursor:
@@ -5137,7 +5168,6 @@ components:
         status:
           type: string
           enum:
-            - new
             - in_progress
             - closed
       example:
@@ -6639,8 +6669,8 @@ components:
                   icon_id: chat
                   placeholder: Введите вопрос
                   button_label: Открыть чат
-                consent_version: draft-v1
-                consent_text: 'Черновой текст: разрешаю передать контакт компании для ответа.'
+                consent_version: v1
+                consent_text: 'Я согласен(на) передать мой email компании „Компания А“, чтобы она могла связаться со мной по этому вопросу'
     ChatAnswer:
       description: Успешно
       headers:
@@ -6988,6 +7018,30 @@ components:
                 detected_type:
                 size: 100
                 status: pending
+    ContactConsentRequired:
+      description: Требуется согласие с актуальным текстом
+      headers:
+        X-Request-ID:
+          description: Canonical request ID
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 80
+            pattern: "^[A-Za-z0-9_-]+$"
+        Cache-Control:
+          required: true
+          schema:
+            enum:
+              - no-store
+            type: string
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/APIError'
+          example:
+            code: consent_required
+            message: Требуется согласие с актуальным текстом
+            request_id: req_demo
     ContactReceipt:
       description: Успешно
       headers:
@@ -7041,8 +7095,8 @@ components:
                     agent_id: agent_a1
                     conversation_id: conv_a1
                     message_id: msg_a1
-                    contact: SYNTHETIC_CONTACT
-                    consent_version: draft-v1
+                    contact: visitor@example.invalid
+                    consent_version: v1
                     status: new
                     created_at: '2026-10-22T12:00:00Z'
                 next_cursor:
@@ -7077,8 +7131,8 @@ components:
                 agent_id: agent_a1
                 conversation_id: conv_a1
                 message_id: msg_a1
-                contact: SYNTHETIC_CONTACT
-                consent_version: draft-v1
+                contact: visitor@example.invalid
+                consent_version: v1
                 status: new
                 created_at: '2026-10-22T12:00:00Z'
     AuditPage:
