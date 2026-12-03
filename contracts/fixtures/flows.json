@@ -521,13 +521,13 @@
   {
     "name": "support.open",
     "method": "GET",
-    "path": "/api/v1/support/tickets/ticket_a1",
+    "path": "/api/v1/support/tickets/00000000-0000-4000-8000-000000000250",
     "status": 200,
     "body": {
       "category": "technical",
       "agent_id": null,
       "description": "Не удаётся загрузить документ",
-      "id": "ticket_a1",
+      "id": "00000000-0000-4000-8000-000000000250",
       "status": "open",
       "history": [
         {
@@ -546,18 +546,22 @@
   {
     "name": "support.in_progress",
     "method": "GET",
-    "path": "/api/v1/support/tickets/ticket_a1",
+    "path": "/api/v1/support/tickets/00000000-0000-4000-8000-000000000250",
     "status": 200,
     "body": {
       "category": "technical",
       "agent_id": null,
       "description": "Не удаётся загрузить документ",
-      "id": "ticket_a1",
+      "id": "00000000-0000-4000-8000-000000000250",
       "status": "in_progress",
       "history": [
         {
-          "status": "in_progress",
+          "status": "open",
           "changed_at": "2026-10-22T12:00:00Z"
+        },
+        {
+          "status": "in_progress",
+          "changed_at": "2026-10-22T12:05:00Z"
         }
       ],
       "attachment_ids": [],
@@ -571,18 +575,26 @@
   {
     "name": "support.resolved",
     "method": "GET",
-    "path": "/api/v1/support/tickets/ticket_a1",
+    "path": "/api/v1/support/tickets/00000000-0000-4000-8000-000000000250",
     "status": 200,
     "body": {
       "category": "technical",
       "agent_id": null,
       "description": "Не удаётся загрузить документ",
-      "id": "ticket_a1",
+      "id": "00000000-0000-4000-8000-000000000250",
       "status": "resolved",
       "history": [
         {
-          "status": "resolved",
+          "status": "open",
           "changed_at": "2026-10-22T12:00:00Z"
+        },
+        {
+          "status": "in_progress",
+          "changed_at": "2026-10-22T12:05:00Z"
+        },
+        {
+          "status": "resolved",
+          "changed_at": "2026-10-22T12:10:00Z"
         }
       ],
       "attachment_ids": [],
@@ -596,18 +608,30 @@
   {
     "name": "support.closed",
     "method": "GET",
-    "path": "/api/v1/support/tickets/ticket_a1",
+    "path": "/api/v1/support/tickets/00000000-0000-4000-8000-000000000250",
     "status": 200,
     "body": {
       "category": "technical",
       "agent_id": null,
       "description": "Не удаётся загрузить документ",
-      "id": "ticket_a1",
+      "id": "00000000-0000-4000-8000-000000000250",
       "status": "closed",
       "history": [
         {
-          "status": "closed",
+          "status": "open",
           "changed_at": "2026-10-22T12:00:00Z"
+        },
+        {
+          "status": "in_progress",
+          "changed_at": "2026-10-22T12:05:00Z"
+        },
+        {
+          "status": "resolved",
+          "changed_at": "2026-10-22T12:10:00Z"
+        },
+        {
+          "status": "closed",
+          "changed_at": "2026-10-22T12:15:00Z"
         }
       ],
       "attachment_ids": [],
@@ -685,7 +709,7 @@
     "status": 200,
     "body": {
       "id": "attachment_a1",
-      "ticket_id": "ticket_a1",
+      "ticket_id": "00000000-0000-4000-8000-000000000250",
       "filename": "diagnostic.txt",
       "detected_type": null,
       "size": 100,
@@ -703,7 +727,7 @@
     "status": 200,
     "body": {
       "id": "attachment_a1",
-      "ticket_id": "ticket_a1",
+      "ticket_id": "00000000-0000-4000-8000-000000000250",
       "filename": "diagnostic.txt",
       "detected_type": null,
       "size": 100,
@@ -721,7 +745,7 @@
     "status": 200,
     "body": {
       "id": "attachment_a1",
-      "ticket_id": "ticket_a1",
+      "ticket_id": "00000000-0000-4000-8000-000000000250",
       "filename": "diagnostic.txt",
       "detected_type": null,
       "size": 100,
@@ -739,7 +763,7 @@
     "status": 200,
     "body": {
       "id": "attachment_a1",
-      "ticket_id": "ticket_a1",
+      "ticket_id": "00000000-0000-4000-8000-000000000250",
       "filename": "diagnostic.txt",
       "detected_type": null,
       "size": 100,

@@ -2199,7 +2199,7 @@
       "category": "technical",
       "agent_id": null,
       "description": "Не удаётся загрузить документ",
-      "id": "ticket_a1",
+      "id": "00000000-0000-4000-8000-000000000250",
       "status": "open",
       "history": [
         {
@@ -2253,7 +2253,7 @@
           "category": "technical",
           "agent_id": null,
           "description": "Не удаётся загрузить документ",
-          "id": "ticket_a1",
+          "id": "00000000-0000-4000-8000-000000000250",
           "status": "open",
           "history": [
             {
@@ -2315,13 +2315,13 @@
   {
     "name": "getSupportTicket.success",
     "method": "GET",
-    "path": "/api/v1/support/tickets/ticket_a1",
+    "path": "/api/v1/support/tickets/00000000-0000-4000-8000-000000000250",
     "status": 200,
     "body": {
       "category": "technical",
       "agent_id": null,
       "description": "Не удаётся загрузить документ",
-      "id": "ticket_a1",
+      "id": "00000000-0000-4000-8000-000000000250",
       "status": "open",
       "history": [
         {
@@ -2339,7 +2339,7 @@
   {
     "name": "getSupportTicket.forbidden",
     "method": "GET",
-    "path": "/api/v1/support/tickets/ticket_a1",
+    "path": "/api/v1/support/tickets/00000000-0000-4000-8000-000000000250",
     "status": 403,
     "body": {
       "code": "forbidden",
@@ -2353,7 +2353,7 @@
   {
     "name": "getSupportTicket.failure",
     "method": "GET",
-    "path": "/api/v1/support/tickets/ticket_a1",
+    "path": "/api/v1/support/tickets/00000000-0000-4000-8000-000000000250",
     "status": 500,
     "body": {
       "code": "internal_error",
@@ -2367,18 +2367,22 @@
   {
     "name": "updateSupportTicket.success",
     "method": "PATCH",
-    "path": "/api/v1/platform/support/tickets/ticket_a1",
+    "path": "/api/v1/platform/support/tickets/00000000-0000-4000-8000-000000000250",
     "status": 200,
     "body": {
       "category": "technical",
       "agent_id": null,
       "description": "Не удаётся загрузить документ",
-      "id": "ticket_a1",
-      "status": "open",
+      "id": "00000000-0000-4000-8000-000000000250",
+      "status": "in_progress",
       "history": [
         {
           "status": "open",
           "changed_at": "2026-10-22T12:00:00Z"
+        },
+        {
+          "status": "in_progress",
+          "changed_at": "2026-10-22T12:05:00Z"
         }
       ],
       "attachment_ids": [],
@@ -2391,7 +2395,7 @@
   {
     "name": "updateSupportTicket.forbidden",
     "method": "PATCH",
-    "path": "/api/v1/platform/support/tickets/ticket_a1",
+    "path": "/api/v1/platform/support/tickets/00000000-0000-4000-8000-000000000250",
     "status": 403,
     "body": {
       "code": "forbidden",
@@ -2405,7 +2409,7 @@
   {
     "name": "updateSupportTicket.failure",
     "method": "PATCH",
-    "path": "/api/v1/platform/support/tickets/ticket_a1",
+    "path": "/api/v1/platform/support/tickets/00000000-0000-4000-8000-000000000250",
     "status": 500,
     "body": {
       "code": "internal_error",
@@ -2419,11 +2423,11 @@
   {
     "name": "createAttachmentIntent.success",
     "method": "POST",
-    "path": "/api/v1/support/tickets/ticket_a1/attachments",
+    "path": "/api/v1/support/tickets/00000000-0000-4000-8000-000000000250/attachments",
     "status": 201,
     "body": {
       "id": "attachment_a1",
-      "ticket_id": "ticket_a1",
+      "ticket_id": "00000000-0000-4000-8000-000000000250",
       "filename": "diagnostic.txt",
       "detected_type": null,
       "size": 100,
@@ -2436,7 +2440,7 @@
   {
     "name": "createAttachmentIntent.forbidden",
     "method": "POST",
-    "path": "/api/v1/support/tickets/ticket_a1/attachments",
+    "path": "/api/v1/support/tickets/00000000-0000-4000-8000-000000000250/attachments",
     "status": 403,
     "body": {
       "code": "forbidden",
@@ -2450,7 +2454,7 @@
   {
     "name": "createAttachmentIntent.failure",
     "method": "POST",
-    "path": "/api/v1/support/tickets/ticket_a1/attachments",
+    "path": "/api/v1/support/tickets/00000000-0000-4000-8000-000000000250/attachments",
     "status": 500,
     "body": {
       "code": "internal_error",
@@ -2468,7 +2472,7 @@
     "status": 200,
     "body": {
       "id": "attachment_a1",
-      "ticket_id": "ticket_a1",
+      "ticket_id": "00000000-0000-4000-8000-000000000250",
       "filename": "diagnostic.txt",
       "detected_type": null,
       "size": 100,
@@ -2513,7 +2517,7 @@
     "status": 200,
     "body": {
       "id": "attachment_a1",
-      "ticket_id": "ticket_a1",
+      "ticket_id": "00000000-0000-4000-8000-000000000250",
       "filename": "diagnostic.txt",
       "detected_type": null,
       "size": 100,

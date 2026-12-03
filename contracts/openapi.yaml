@@ -2053,11 +2053,17 @@ paths:
   "/api/v1/support/tickets":
     post:
       operationId: createSupportTicket
-      x-implementation-status: planned
+      x-implementation-status: implemented
+      x-reject-unknown-query-parameters: true
+      x-maxBodyBytes: 1048576
       summary: Написать платформе
       tags:
         - member
-      description: Scope определяется проверенной identity. account_id/tenant_id из payload не принимаются; чужой ресурс возвращает 404.
+      description: >
+        Компания и пользователь определяются по cookie-сессии. Передайте agent_id со значением null
+        или ID неудалённого агента своей компании. Повтор с тем же ключом и данными возвращает
+        исходный ответ 201, другие данные дают 409 idempotency_conflict.
+        Query-параметры, JSON-строки с NUL и тело больше 1048576 байт дают 400.
       security:
         - CabinetIdentity: []
       x-permission: member
@@ -2077,16 +2083,12 @@ paths:
           "$ref": "#/components/responses/403"
         '404':
           "$ref": "#/components/responses/404"
-        '429':
-          "$ref": "#/components/responses/429"
-        '500':
-          "$ref": "#/components/responses/500"
+        '405':
+          "$ref": "#/components/responses/SupportMethodNotAllowed"
         '409':
           "$ref": "#/components/responses/409"
-        '422':
-          "$ref": "#/components/responses/422"
-        '503':
-          "$ref": "#/components/responses/503"
+        '500':
+          "$ref": "#/components/responses/500"
       requestBody:
         required: true
         content:
@@ -2099,11 +2101,15 @@ paths:
               description: Не удаётся загрузить документ
     get:
       operationId: listSupportTickets
-      x-implementation-status: planned
+      x-implementation-status: implemented
+      x-reject-unknown-query-parameters: true
       summary: Поддержка платформы
       tags:
         - member
-      description: Scope определяется проверенной identity. account_id/tenant_id из payload не принимаются; чужой ресурс возвращает 404.
+      description: >
+        Список обращений компании из cookie-сессии. Сортировка по created_at и ID от новых к старым.
+        Допустимы limit (1–100, по умолчанию 20) и cursor (до 512 символов) без повторов и пустых
+        значений. Курсор другой компании или некорректные параметры дают 400.
       security:
         - CabinetIdentity: []
       x-permission: member
@@ -2120,20 +2126,21 @@ paths:
           "$ref": "#/components/responses/401"
         '403':
           "$ref": "#/components/responses/403"
-        '404':
-          "$ref": "#/components/responses/404"
-        '429':
-          "$ref": "#/components/responses/429"
+        '405':
+          "$ref": "#/components/responses/SupportMethodNotAllowed"
         '500':
           "$ref": "#/components/responses/500"
   "/api/v1/support/tickets/{id}":
     get:
       operationId: getSupportTicket
-      x-implementation-status: planned
+      x-implementation-status: implemented
+      x-reject-unknown-query-parameters: true
       summary: Тикет поддержки
       tags:
         - member
-      description: Scope определяется проверенной identity. account_id/tenant_id из payload не принимаются; чужой ресурс возвращает 404.
+      description: >
+        Текущее состояние и история обращения компании из cookie-сессии. Чужой или неизвестный
+        ID даёт 404. Query-параметры дают 400.
       security:
         - CabinetIdentity: []
       x-permission: member
@@ -2158,18 +2165,26 @@ paths:
           "$ref": "#/components/responses/403"
         '404':
           "$ref": "#/components/responses/404"
-        '429':
-          "$ref": "#/components/responses/429"
+        '405':
+          "$ref": "#/components/responses/SupportMethodNotAllowed"
         '500':
           "$ref": "#/components/responses/500"
   "/api/v1/platform/support/tickets/{id}":
     patch:
       operationId: updateSupportTicket
-      x-implementation-status: planned
+      x-implementation-status: implemented
+      x-reject-unknown-query-parameters: true
+      x-maxBodyBytes: 1048576
       summary: Статус поддержки
       tags:
         - platform_support_assigned
-      description: Только назначенная platform-support роль; проверка допустимого перехода и audit. open → in_progress → resolved → closed; resolved → in_progress при повторном открытии. client_hosted — категория, не автоматическая установка.
+      description: >
+        Полномочие оператора поддержки и членство в компании сессии проверяются до поиска и повтора.
+        Допустимы open → in_progress → resolved → closed и resolved → in_progress.
+        Ключ действует для компании и пользователя из cookie-сессии, операции и ID обращения.
+        Повтор с тем же статусом возвращает исходную историю. Другой статус с тем же ключом
+        даёт 409 idempotency_conflict, недопустимый переход даёт 409 conflict.
+        Query-параметры и тело больше 1048576 байт дают 400.
       security:
         - CabinetIdentity: []
       x-permission: platform_support_assigned
@@ -2188,7 +2203,7 @@ paths:
         - $ref: '#/components/parameters/AuthOrigin'
       responses:
         '200':
-          "$ref": "#/components/responses/SupportTicket"
+          "$ref": "#/components/responses/SupportTicketUpdated"
         '400':
           "$ref": "#/components/responses/400"
         '401':
@@ -2197,16 +2212,12 @@ paths:
           "$ref": "#/components/responses/403"
         '404':
           "$ref": "#/components/responses/404"
-        '429':
-          "$ref": "#/components/responses/429"
-        '500':
-          "$ref": "#/components/responses/500"
+        '405':
+          "$ref": "#/components/responses/SupportMethodNotAllowed"
         '409':
           "$ref": "#/components/responses/409"
-        '422':
-          "$ref": "#/components/responses/422"
-        '503':
-          "$ref": "#/components/responses/503"
+        '500':
+          "$ref": "#/components/responses/500"
       requestBody:
         required: true
         content:
@@ -4863,7 +4874,7 @@ components:
         category: technical
         agent_id:
         description: Не удаётся загрузить документ
-        id: ticket_a1
+        id: 00000000-0000-4000-8000-000000000250
         status: open
         history:
           - status: open
@@ -4891,7 +4902,7 @@ components:
           - category: technical
             agent_id:
             description: Не удаётся загрузить документ
-            id: ticket_a1
+            id: 00000000-0000-4000-8000-000000000250
             status: open
             history:
               - status: open
@@ -4974,7 +4985,7 @@ components:
             - rejected
       example:
         id: attachment_a1
-        ticket_id: ticket_a1
+        ticket_id: 00000000-0000-4000-8000-000000000250
         filename: diagnostic.txt
         detected_type:
         size: 100
@@ -5532,6 +5543,21 @@ components:
         Allow:
           required: true
           schema: {type: string, enum: ["GET", "GET, POST", "GET, DELETE", "PATCH"]}
+        X-Request-ID:
+          schema: {type: string}
+        Cache-Control:
+          required: true
+          schema: {type: string, enum: [no-store]}
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/APIError'
+    SupportMethodNotAllowed:
+      description: Метод не поддерживается. HEAD возвращает пустое тело.
+      headers:
+        Allow:
+          required: true
+          schema: {type: string, enum: ["GET", "GET, POST", "PATCH"]}
         X-Request-ID:
           schema: {type: string}
         Cache-Control:
@@ -6852,11 +6878,46 @@ components:
                 category: technical
                 agent_id:
                 description: Не удаётся загрузить документ
-                id: ticket_a1
+                id: 00000000-0000-4000-8000-000000000250
                 status: open
                 history:
                   - status: open
                     changed_at: '2026-10-22T12:00:00Z'
+                attachment_ids: []
+                created_at: '2026-10-22T12:00:00Z'
+    SupportTicketUpdated:
+      description: Успешно
+      headers:
+        X-Request-ID:
+          description: Canonical request ID
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 80
+            pattern: "^[A-Za-z0-9_-]+$"
+        Cache-Control:
+          required: true
+          schema:
+            enum:
+              - no-store
+            type: string
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/SupportTicket"
+          examples:
+            success:
+              value:
+                category: technical
+                agent_id:
+                description: Не удаётся загрузить документ
+                id: 00000000-0000-4000-8000-000000000250
+                status: in_progress
+                history:
+                  - status: open
+                    changed_at: '2026-10-22T12:00:00Z'
+                  - status: in_progress
+                    changed_at: '2026-10-22T12:05:00Z'
                 attachment_ids: []
                 created_at: '2026-10-22T12:00:00Z'
     SupportTicketPage:
@@ -6886,7 +6947,7 @@ components:
                   - category: technical
                     agent_id:
                     description: Не удаётся загрузить документ
-                    id: ticket_a1
+                    id: 00000000-0000-4000-8000-000000000250
                     status: open
                     history:
                       - status: open
@@ -6922,7 +6983,7 @@ components:
             success:
               value:
                 id: attachment_a1
-                ticket_id: ticket_a1
+                ticket_id: 00000000-0000-4000-8000-000000000250
                 filename: diagnostic.txt
                 detected_type:
                 size: 100

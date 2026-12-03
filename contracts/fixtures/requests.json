@@ -1508,7 +1508,6 @@
     "headers": {
       "X-Request-ID": "req_demo",
       "Idempotency-Key": "op_demo_1",
-      "If-Match": "\"1\"",
       "Content-Type": "application/json",
       "Cookie": "faqbot_session=fixture-cabinet",
       "X-CSRF-Token": "fixture-csrf",
@@ -1527,7 +1526,6 @@
     "path": "/api/v1/support/tickets",
     "headers": {
       "X-Request-ID": "req_demo",
-      "If-Match": "\"1\"",
       "Content-Type": "application/json",
       "Cookie": "faqbot_session=fixture-cabinet",
       "X-CSRF-Token": "fixture-csrf",
@@ -1547,7 +1545,6 @@
     "headers": {
       "X-Request-ID": "req_demo",
       "Idempotency-Key": "op_demo_1",
-      "If-Match": "\"1\"",
       "Content-Type": "application/json",
       "Cookie": "faqbot_session=fixture-cabinet",
       "X-CSRF-Token": "fixture-csrf",
@@ -1567,9 +1564,7 @@
     "path": "/api/v1/support/tickets",
     "headers": {
       "X-Request-ID": "req_demo",
-      "Idempotency-Key": "op_demo_1",
-      "If-Match": "\"1\"",
-      "Content-Type": "application/json"
+      "Cookie": "faqbot_session=fixture-cabinet"
     },
     "body": null,
     "valid": true
@@ -1580,9 +1575,7 @@
     "path": "/api/v1/support/tickets?limit=101",
     "headers": {
       "X-Request-ID": "req_demo",
-      "Idempotency-Key": "op_demo_1",
-      "If-Match": "\"1\"",
-      "Content-Type": "application/json"
+      "Cookie": "faqbot_session=fixture-cabinet"
     },
     "body": null,
     "valid": false
@@ -1590,12 +1583,10 @@
   {
     "name": "getSupportTicket.valid",
     "method": "GET",
-    "path": "/api/v1/support/tickets/ticket_a1",
+    "path": "/api/v1/support/tickets/00000000-0000-4000-8000-000000000250",
     "headers": {
       "X-Request-ID": "req_demo",
-      "Idempotency-Key": "op_demo_1",
-      "If-Match": "\"1\"",
-      "Content-Type": "application/json"
+      "Cookie": "faqbot_session=fixture-cabinet"
     },
     "body": null,
     "valid": true
@@ -1603,11 +1594,10 @@
   {
     "name": "updateSupportTicket.valid",
     "method": "PATCH",
-    "path": "/api/v1/platform/support/tickets/ticket_a1",
+    "path": "/api/v1/platform/support/tickets/00000000-0000-4000-8000-000000000250",
     "headers": {
       "X-Request-ID": "req_demo",
       "Idempotency-Key": "op_demo_1",
-      "If-Match": "\"1\"",
       "Content-Type": "application/json",
       "Cookie": "faqbot_session=fixture-cabinet",
       "X-CSRF-Token": "fixture-csrf",
@@ -1621,10 +1611,9 @@
   {
     "name": "updateSupportTicket.missing_idempotency",
     "method": "PATCH",
-    "path": "/api/v1/platform/support/tickets/ticket_a1",
+    "path": "/api/v1/platform/support/tickets/00000000-0000-4000-8000-000000000250",
     "headers": {
       "X-Request-ID": "req_demo",
-      "If-Match": "\"1\"",
       "Content-Type": "application/json",
       "Cookie": "faqbot_session=fixture-cabinet",
       "X-CSRF-Token": "fixture-csrf",
@@ -1638,11 +1627,10 @@
   {
     "name": "updateSupportTicket.forged_account",
     "method": "PATCH",
-    "path": "/api/v1/platform/support/tickets/ticket_a1",
+    "path": "/api/v1/platform/support/tickets/00000000-0000-4000-8000-000000000250",
     "headers": {
       "X-Request-ID": "req_demo",
       "Idempotency-Key": "op_demo_1",
-      "If-Match": "\"1\"",
       "Content-Type": "application/json",
       "Cookie": "faqbot_session=fixture-cabinet",
       "X-CSRF-Token": "fixture-csrf",
@@ -1657,7 +1645,7 @@
   {
     "name": "createAttachmentIntent.valid",
     "method": "POST",
-    "path": "/api/v1/support/tickets/ticket_a1/attachments",
+    "path": "/api/v1/support/tickets/00000000-0000-4000-8000-000000000250/attachments",
     "headers": {
       "X-Request-ID": "req_demo",
       "Idempotency-Key": "op_demo_1",
@@ -1677,7 +1665,7 @@
   {
     "name": "createAttachmentIntent.missing_idempotency",
     "method": "POST",
-    "path": "/api/v1/support/tickets/ticket_a1/attachments",
+    "path": "/api/v1/support/tickets/00000000-0000-4000-8000-000000000250/attachments",
     "headers": {
       "X-Request-ID": "req_demo",
       "If-Match": "\"1\"",
@@ -1696,7 +1684,7 @@
   {
     "name": "createAttachmentIntent.forged_account",
     "method": "POST",
-    "path": "/api/v1/support/tickets/ticket_a1/attachments",
+    "path": "/api/v1/support/tickets/00000000-0000-4000-8000-000000000250/attachments",
     "headers": {
       "X-Request-ID": "req_demo",
       "Idempotency-Key": "op_demo_1",
