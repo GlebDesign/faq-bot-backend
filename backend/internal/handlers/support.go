@@ -95,7 +95,7 @@ func (h *SupportHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case http.MethodPatch:
 		var in dto.SupportStatusUpdate
 		if key != "" {
-			fields := decodeSupportObject(w, r)
+			fields := readJSONObject(w, r, 1<<20)
 			if len(fields) == 1 && fields["status"] != nil {
 				if err := json.Unmarshal(fields["status"], &in.Status); err != nil {
 					in = dto.SupportStatusUpdate{}
@@ -130,7 +130,7 @@ func (h *SupportHandler) list(w http.ResponseWriter, r *http.Request, scope serv
 }
 
 func decodeSupportCreate(w http.ResponseWriter, r *http.Request) (models.SupportTicketCreate, bool) {
-	fields := decodeSupportObject(w, r)
+	fields := readJSONObject(w, r, 1<<20)
 	var in dto.SupportTicketCreate
 	if len(fields) != 3 || fields["agent_id"] == nil ||
 		json.Unmarshal(fields["category"], &in.Category) != nil ||
@@ -142,12 +142,12 @@ func decodeSupportCreate(w http.ResponseWriter, r *http.Request) (models.Support
 	return models.SupportTicketCreate{Category: in.Category, AgentID: in.AgentID, Description: in.Description}, true
 }
 
-func decodeSupportObject(w http.ResponseWriter, r *http.Request) map[string]json.RawMessage {
+func readJSONObject(w http.ResponseWriter, r *http.Request, maxBytes int64) map[string]json.RawMessage {
 	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || media != "application/json" {
 		return nil
 	}
-	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBytes))
 	if err != nil || !utf8.Valid(raw) || !validJSONSurrogates(raw) {
 		return nil
 	}

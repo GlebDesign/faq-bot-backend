@@ -645,10 +645,10 @@
   {
     "name": "contact.new",
     "method": "GET",
-    "path": "/api/v1/contact-requests/lead_a1",
+    "path": "/api/v1/contact-requests/00000000-0000-4000-8000-000000000501",
     "status": 200,
     "body": {
-      "id": "lead_a1",
+      "id": "00000000-0000-4000-8000-000000000501",
       "agent_id": "agent_a1",
       "conversation_id": "conv_a1",
       "message_id": "msg_a1",
@@ -665,10 +665,10 @@
   {
     "name": "contact.in_progress",
     "method": "GET",
-    "path": "/api/v1/contact-requests/lead_a1",
+    "path": "/api/v1/contact-requests/00000000-0000-4000-8000-000000000501",
     "status": 200,
     "body": {
-      "id": "lead_a1",
+      "id": "00000000-0000-4000-8000-000000000501",
       "agent_id": "agent_a1",
       "conversation_id": "conv_a1",
       "message_id": "msg_a1",
@@ -685,10 +685,10 @@
   {
     "name": "contact.closed",
     "method": "GET",
-    "path": "/api/v1/contact-requests/lead_a1",
+    "path": "/api/v1/contact-requests/00000000-0000-4000-8000-000000000501",
     "status": 200,
     "body": {
-      "id": "lead_a1",
+      "id": "00000000-0000-4000-8000-000000000501",
       "agent_id": "agent_a1",
       "conversation_id": "conv_a1",
       "message_id": "msg_a1",
@@ -705,10 +705,10 @@
   {
     "name": "contact.expired",
     "method": "GET",
-    "path": "/api/v1/contact-requests/lead_a1",
+    "path": "/api/v1/contact-requests/00000000-0000-4000-8000-000000000501",
     "status": 200,
     "body": {
-      "id": "lead_a1",
+      "id": "00000000-0000-4000-8000-000000000501",
       "agent_id": "agent_a1",
       "conversation_id": "conv_a1",
       "message_id": "msg_a1",

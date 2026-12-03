@@ -1963,6 +1963,24 @@
     "valid": true
   },
   {
+    "name": "createContactRequest.rate_limited",
+    "method": "POST",
+    "path": "/api/v1/widget/conversations/conv_a1/contact-requests",
+    "headers": {
+      "X-Request-ID": "req_demo",
+      "Idempotency-Key": "op_contact_6",
+      "Content-Type": "application/json",
+      "Authorization": "Bearer fixture-placeholder-not-a-credential"
+    },
+    "body": {
+      "message_id": "msg_a1",
+      "contact": "visitor@example.invalid",
+      "consent": true,
+      "consent_version": "v1"
+    },
+    "valid": true
+  },
+  {
     "name": "listContactRequests.valid",
     "method": "GET",
     "path": "/api/v1/contact-requests",
@@ -1987,7 +2005,7 @@
   {
     "name": "getContactRequest.valid",
     "method": "GET",
-    "path": "/api/v1/contact-requests/lead_a1",
+    "path": "/api/v1/contact-requests/00000000-0000-4000-8000-000000000501",
     "headers": {
       "X-Request-ID": "req_demo",
       "Cookie": "faqbot_session=fixture-account-a"
@@ -1998,7 +2016,7 @@
   {
     "name": "getContactRequest.foreign_account",
     "method": "GET",
-    "path": "/api/v1/contact-requests/lead_a1",
+    "path": "/api/v1/contact-requests/00000000-0000-4000-8000-000000000501",
     "headers": {
       "X-Request-ID": "req_demo",
       "Cookie": "faqbot_session=fixture-account-b"
@@ -2009,7 +2027,7 @@
   {
     "name": "updateContactRequest.valid",
     "method": "PATCH",
-    "path": "/api/v1/contact-requests/lead_a1",
+    "path": "/api/v1/contact-requests/00000000-0000-4000-8000-000000000501",
     "headers": {
       "X-Request-ID": "req_demo",
       "Idempotency-Key": "op_demo_1",
@@ -2026,7 +2044,7 @@
   {
     "name": "updateContactRequest.missing_idempotency",
     "method": "PATCH",
-    "path": "/api/v1/contact-requests/lead_a1",
+    "path": "/api/v1/contact-requests/00000000-0000-4000-8000-000000000501",
     "headers": {
       "X-Request-ID": "req_demo",
       "Content-Type": "application/json",
@@ -2042,7 +2060,7 @@
   {
     "name": "updateContactRequest.forged_account",
     "method": "PATCH",
-    "path": "/api/v1/contact-requests/lead_a1",
+    "path": "/api/v1/contact-requests/00000000-0000-4000-8000-000000000501",
     "headers": {
       "X-Request-ID": "req_demo",
       "Idempotency-Key": "op_demo_1",
@@ -2056,6 +2074,57 @@
       "account_id": "account_b"
     },
     "valid": false
+  },
+  {
+    "name": "updateContactRequest.replay",
+    "method": "PATCH",
+    "path": "/api/v1/contact-requests/00000000-0000-4000-8000-000000000501",
+    "headers": {
+      "X-Request-ID": "req_demo",
+      "Idempotency-Key": "op_demo_1",
+      "Content-Type": "application/json",
+      "Cookie": "faqbot_session=fixture-cabinet",
+      "X-CSRF-Token": "fixture-csrf",
+      "Origin": "https://cabinet.example.invalid"
+    },
+    "body": {
+      "status": "in_progress"
+    },
+    "valid": true
+  },
+  {
+    "name": "updateContactRequest.changed_payload",
+    "method": "PATCH",
+    "path": "/api/v1/contact-requests/00000000-0000-4000-8000-000000000501",
+    "headers": {
+      "X-Request-ID": "req_demo",
+      "Idempotency-Key": "op_demo_1",
+      "Content-Type": "application/json",
+      "Cookie": "faqbot_session=fixture-cabinet",
+      "X-CSRF-Token": "fixture-csrf",
+      "Origin": "https://cabinet.example.invalid"
+    },
+    "body": {
+      "status": "closed"
+    },
+    "valid": true
+  },
+  {
+    "name": "updateContactRequest.foreign_account",
+    "method": "PATCH",
+    "path": "/api/v1/contact-requests/00000000-0000-4000-8000-000000000501",
+    "headers": {
+      "X-Request-ID": "req_demo",
+      "Idempotency-Key": "op_demo_1",
+      "Content-Type": "application/json",
+      "Cookie": "faqbot_session=fixture-account-b",
+      "X-CSRF-Token": "fixture-csrf",
+      "Origin": "https://cabinet.example.invalid"
+    },
+    "body": {
+      "status": "in_progress"
+    },
+    "valid": true
   },
   {
     "name": "listAuditEvents.valid",

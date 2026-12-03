@@ -2467,8 +2467,9 @@ paths:
         с заявкой даёт 409 conflict. Отказ или закрытие формы не создаёт заявку,
         сохраняет доступ к чату и не влияет на запись unanswered. Успех возвращает
         201 с квитанцией received без email.
-        Частота новых заявок ограничена на сессию виджета, превышение даёт 429.
-        Порог и окно задаёт BE-051.
+        Публичный маршрут включается после подключения проверенной сессии BE-035.
+        За десять минут можно создать до пяти новых заявок на сессию виджета.
+        Превышение даёт 429. Повторы не расходуют лимит.
         Заявка асинхронна. Приложение не отправляет письма. Email исключён из логов,
         аналитики, аудита и данных для AI.
       security:
@@ -2520,13 +2521,15 @@ paths:
   "/api/v1/contact-requests":
     get:
       operationId: listContactRequests
-      x-implementation-status: planned
+      x-implementation-status: implemented
+      x-reject-unknown-query-parameters: true
       summary: Входящие заявки компании
       tags:
         - member
       description: >-
         Список содержит заявки компании, определённой проверенной кабинетной сессией.
-        Email исключается из ответа через 30 дней с момента создания заявки.
+        Курсор подписан и привязан к этой компании. Email исключается из ответа
+        через 30 дней с момента создания заявки.
       security:
         - CabinetIdentity: []
       x-permission: member
@@ -2545,14 +2548,13 @@ paths:
           "$ref": "#/components/responses/403"
         '404':
           "$ref": "#/components/responses/404"
-        '429':
-          "$ref": "#/components/responses/429"
         '500':
           "$ref": "#/components/responses/500"
   "/api/v1/contact-requests/{id}":
     get:
       operationId: getContactRequest
-      x-implementation-status: planned
+      x-implementation-status: implemented
+      x-reject-unknown-query-parameters: true
       summary: Контактная заявка
       tags:
         - member
@@ -2570,9 +2572,8 @@ paths:
           required: true
           schema:
             type: string
-            minLength: 1
-            maxLength: 80
-            pattern: "^[A-Za-z0-9_-]+$"
+            format: uuid
+            pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
       responses:
         '200':
           "$ref": "#/components/responses/ContactRequest"
@@ -2584,13 +2585,12 @@ paths:
           "$ref": "#/components/responses/403"
         '404':
           "$ref": "#/components/responses/404"
-        '429':
-          "$ref": "#/components/responses/429"
         '500':
           "$ref": "#/components/responses/500"
     patch:
       operationId: updateContactRequest
-      x-implementation-status: planned
+      x-implementation-status: implemented
+      x-reject-unknown-query-parameters: true
       summary: Обработка заявки компании
       tags:
         - owner_or_admin
@@ -2599,7 +2599,8 @@ paths:
         new → in_progress, in_progress → closed или new → closed. Идентификатор
         чужой заявки возвращает 404. Недопустимый переход с новым ключом даёт
         409 conflict. При точном повторе ключа повторно проверяются права и
-        возвращается исходный результат операции. Email исключается из всех
+        возвращается исходный результат операции. Другое тело с тем же ключом
+        даёт 409 idempotency_conflict. Email исключается из всех
         ответов, включая повтор PATCH, через 30 дней с момента создания заявки.
         Отдельная копия email для повторов не хранится.
       security:
@@ -2611,9 +2612,8 @@ paths:
           name: id
           required: true
           schema:
-            maxLength: 80
-            minLength: 1
-            pattern: ^[A-Za-z0-9_-]+$
+            format: uuid
+            pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             type: string
         - $ref: '#/components/parameters/IdempotencyKey'
         - $ref: '#/components/parameters/CSRFToken'
@@ -2629,14 +2629,10 @@ paths:
           "$ref": "#/components/responses/403"
         '404':
           "$ref": "#/components/responses/404"
-        '429':
-          "$ref": "#/components/responses/429"
         '500':
           "$ref": "#/components/responses/500"
         '409':
           "$ref": "#/components/responses/409"
-        '503':
-          "$ref": "#/components/responses/503"
       requestBody:
         required: true
         content:
@@ -5059,15 +5055,14 @@ components:
       properties:
         request_id:
           type: string
-          minLength: 1
-          maxLength: 80
-          pattern: "^[A-Za-z0-9_-]+$"
+          format: uuid
+          pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
         status:
           type: string
           enum:
             - received
       example:
-        request_id: lead_a1
+        request_id: 00000000-0000-4000-8000-000000000501
         status: received
     ContactRequest:
       type: object
@@ -5083,9 +5078,8 @@ components:
       properties:
         id:
           type: string
-          minLength: 1
-          maxLength: 80
-          pattern: "^[A-Za-z0-9_-]+$"
+          format: uuid
+          pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
         agent_id:
           type: string
           minLength: 1
@@ -5124,7 +5118,7 @@ components:
           maxLength: 40
           format: date-time
       example:
-        id: lead_a1
+        id: 00000000-0000-4000-8000-000000000501
         agent_id: agent_a1
         conversation_id: conv_a1
         message_id: msg_a1
@@ -5150,7 +5144,7 @@ components:
           nullable: true
       example:
         items:
-          - id: lead_a1
+          - id: 00000000-0000-4000-8000-000000000501
             agent_id: agent_a1
             conversation_id: conv_a1
             message_id: msg_a1
@@ -7065,7 +7059,7 @@ components:
           examples:
             success:
               value:
-                request_id: lead_a1
+                request_id: 00000000-0000-4000-8000-000000000501
                 status: received
     ContactRequestPage:
       description: Успешно
@@ -7091,7 +7085,7 @@ components:
             success:
               value:
                 items:
-                  - id: lead_a1
+                  - id: 00000000-0000-4000-8000-000000000501
                     agent_id: agent_a1
                     conversation_id: conv_a1
                     message_id: msg_a1
@@ -7127,7 +7121,7 @@ components:
           examples:
             success:
               value:
-                id: lead_a1
+                id: 00000000-0000-4000-8000-000000000501
                 agent_id: agent_a1
                 conversation_id: conv_a1
                 message_id: msg_a1

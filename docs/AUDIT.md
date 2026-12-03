@@ -81,6 +81,7 @@ READ COMMITTED возможную ошибку сериализации обра
 | `package.request_approved`, `package.allocated`, `package.adjusted`, `package.refunded` | package | success |
 | `package.request_rejected` | package | denied |
 | `support.ticket_created`, `support.ticket_status_changed` | support | success |
+| `contact_request.status_changed` | contact_request | success |
 | `deployment.requested` | deployment | pending |
 | `deployment.status_changed` | deployment | success |
 | `audit.exported` | audit | success |
@@ -103,7 +104,7 @@ READ COMMITTED возможную ошибку сериализации обра
 
 | Ключ | Тип Go | Допустимые значения |
 | --- | --- | --- |
-| `old_status`, `new_status` | string | pending, processing, ready, failed, deleting, deleted, running, completed, approved, rejected, cancelled, active, inactive, published, unpublished, open, closed, in_progress, resolved |
+| `old_status`, `new_status` | string | pending, processing, ready, failed, deleting, deleted, running, completed, approved, rejected, cancelled, active, inactive, published, unpublished, open, closed, in_progress, resolved, new |
 | `field_names_changed` | []string | 1..32 имени из списка ниже |
 | `file_size`, `document_version`, `config_version` | int64 | ≥0; float64, int и строки не принимаются |
 | `mime_type` | string | application/pdf, text/plain, text/markdown, text/csv, application/vnd.openxmlformats-officedocument.wordprocessingml.document |

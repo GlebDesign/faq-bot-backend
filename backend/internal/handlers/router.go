@@ -48,6 +48,14 @@ func NewHandler(health *Health, endpoints ...http.Handler) http.Handler {
 				mux.Handle(supportTicketPath, h)
 				mux.Handle(platformTicketPath, h)
 			}
+		case *VisitorContactHandler:
+			if h != nil {
+				mux.Handle(visitorContactListPath, h)
+				mux.Handle(visitorContactDetailPath, h)
+				if h.widget != nil {
+					mux.Handle(visitorContactCreatePath, h)
+				}
+			}
 		case *AgentHandler:
 			if h != nil {
 				mux.Handle("/api/v1/agents", h)
