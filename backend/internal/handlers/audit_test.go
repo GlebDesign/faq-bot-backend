@@ -2,10 +2,13 @@ package handlers
 
 import (
 	"bytes"
+	"crypto/hmac"
 	"crypto/sha256"
+	"encoding/base64"
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -113,7 +116,7 @@ func TestAuditReadHTTPSQL(t *testing.T) {
 		}
 	}
 	for _, query := range []string{"limit=0", "limit=-1", "limit=101", "limit=1.5", "limit=1&limit=2", "cursor=", "cursor=%0A" + tokenQuery,
-		"action=audit.access_denied", "account_id=" + other.identity.AccountID, "limit=%ZZ"} {
+		"action=audit..access_denied", "account_id=" + other.identity.AccountID, "limit=%ZZ"} {
 		get(t, owner, listPath+"?"+query, listPath, http.StatusBadRequest)
 	}
 	get(t, owner, listPath+"/"+id1+"?limit=1", detailPath, http.StatusBadRequest)
@@ -151,6 +154,156 @@ func TestAuditReadHTTPSQL(t *testing.T) {
 	if count := f.count(t, "audit_events"); count != 8 {
 		t.Fatalf("failed denial INSERT added record: %d", count)
 	}
+}
+
+func TestAuditFiltersHTTPSQL(t *testing.T) {
+	f := newAgentFixture(t)
+	doc := contract(t, "openapi.yaml")
+	owner := f.login(t, "audit-filters-owner@example.org")
+	other := f.login(t, "audit-filters-other@example.org")
+	const path = "/api/v1/audit-events"
+	const (
+		deniedAfterCursor = "00000000-0000-4000-8000-000000000000"
+		first             = "00000000-0000-4000-8000-000000000001"
+		second            = "00000000-0000-4000-8000-000000000002"
+		upper             = "00000000-0000-4000-8000-000000000003"
+		lower             = "00000000-0000-4000-8000-000000000004"
+		denied            = "00000000-0000-4000-8000-000000000005"
+		action            = "00000000-0000-4000-8000-000000000006"
+		entity            = "00000000-0000-4000-8000-000000000007"
+		actor             = "00000000-0000-4000-8000-000000000008"
+		foreign           = "00000000-0000-4000-8000-000000000009"
+		inserted          = "00000000-0000-4000-8000-00000000000a"
+		entityID          = "00000000-0000-4000-8000-0000000000ab"
+	)
+	at := time.Date(2026, 12, 2, 12, 0, 0, 123450000, time.UTC)
+	before, after := at.Add(-time.Microsecond), at.Add(time.Microsecond)
+	from := "from=" + at.Format(time.RFC3339Nano)
+	to := "to=" + after.Format(time.RFC3339Nano)
+	seed := func(client agentClient, id string, recorded time.Time, actorType, actorID, action, outcome, entityID string) {
+		t.Helper()
+		if _, err := f.pool.ExecContext(t.Context(), `INSERT INTO audit_events
+			(id, event_key, scope, account_id, actor_type, actor_id, action, entity_type, entity_id, outcome, occurred_at, recorded_at, source_service)
+			VALUES ($1::uuid, repeat('0',63) || right($1::uuid::text,1), 'tenant', $2, $3, $4, $5, 'agent', $6, $7, $8, $9, 'go-api')`,
+			id, client.identity.AccountID, actorType, actorID, action, entityID, outcome, at.Add(-time.Hour), recorded); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, event := range []struct {
+		id       string
+		recorded time.Time
+	}{
+		{first, at}, {second, at}, {upper, after}, {lower, before},
+	} {
+		seed(owner, event.id, event.recorded, "service", "go-api", "agent.created", "success", entityID)
+	}
+	seed(owner, denied, at, "service", "go-api", "agent.created", "denied", entityID)
+	seed(owner, action, at, "service", "go-api", "agent.created_extra", "success", entityID)
+	seed(owner, entity, at, "service", "go-api", "agent.created", "success", first)
+	seed(owner, actor, at, "user", owner.identity.UserID, "agent.created", "success", entityID)
+	seed(other, foreign, at, "service", "go-api", "agent.created", "success", entityID)
+
+	get := func(t *testing.T, client agentClient, query string, status int) agentResponse {
+		t.Helper()
+		response := f.request(t, client, http.MethodGet, path+"?"+query, "", "", "", nil)
+		expectAgentStatus(t, response, status)
+		responseContract(t, doc, path, http.MethodGet, &http.Response{
+			StatusCode: response.status, Header: response.header, Body: io.NopCloser(bytes.NewReader(response.body)),
+		})
+		return response
+	}
+	page := func(t *testing.T, client agentClient, query string, want ...string) *string {
+		t.Helper()
+		got := decodeAgentResponse[dto.AuditPage](t, get(t, client, query, http.StatusOK))
+		ids := make([]string, 0, len(got.Items))
+		for _, event := range got.Items {
+			ids = append(ids, event.ID)
+		}
+		if got.Items == nil || !slices.Equal(ids, want) {
+			t.Fatalf("query %q returned IDs %v, want %v", query, ids, want)
+		}
+		return got.NextCursor
+	}
+
+	combined := from + "&" + to + "&actor=go-api&action=agent.created&outcome=success&entity=" + entityID
+	for _, tc := range []struct {
+		query string
+		want  []string
+	}{
+		{from, []string{upper, actor, entity, action, denied, second, first}},
+		{to, []string{actor, entity, action, denied, second, first, lower}},
+		{"actor=go-api", []string{upper, entity, action, denied, second, first, lower}},
+		{"actor=" + owner.identity.UserID, []string{actor}},
+		{"actor=ai-worker", nil},
+		{"actor=auth-gateway", nil},
+		{"actor=infra", nil},
+		{"action=agent.created", []string{upper, actor, entity, denied, second, first, lower}},
+		{"outcome=success", []string{upper, actor, entity, action, second, first, lower}},
+		{"outcome=denied", []string{denied}},
+		{"outcome=failure", nil},
+		{"outcome=pending", nil},
+		{"entity=" + entityID, []string{upper, actor, action, denied, second, first, lower}},
+		{combined, []string{second, first}},
+		{"action=agent.missing", nil},
+		{"action=a." + strings.Repeat("x", 118), nil},
+	} {
+		if next := page(t, owner, tc.query, tc.want...); next != nil {
+			t.Fatal("unexpected next cursor")
+		}
+	}
+	page(t, other, combined, foreign)
+	for _, query := range []string{
+		"from=", "to", "actor=", "action=", "outcome=", "entity=",
+		"actor=go-api&actor=infra", "action=agent.created&%61ction=agent.created",
+		"account_id=" + other.identity.AccountID, "action=agent.created%27%20OR%20TRUE",
+		"action=agent", "action=agent..created", "action=Agent.created",
+		"action=a." + strings.Repeat("x", 119), "actor=arbitrary-service", "actor=" + strings.ToUpper(entityID),
+		"outcome=complete", "entity=" + strings.ToUpper(entityID), "entity=invalid",
+		"from=2026-12-02T12:00:00.1234500Z", "from=2026-12-02T12:00:00",
+		"from=2026-12-02T12:00:00%2B01:60", "from=2026-12-02T12:00:00%2B24:00",
+		"from=2026-12-02T12:00:60Z", "from=2026-12-02T12:00:00,123Z", "from=2026-02-29T12:00:00Z",
+		from + "&to=" + at.Format(time.RFC3339Nano), "from=" + after.Format(time.RFC3339Nano) + "&to=" + before.Format(time.RFC3339Nano),
+	} {
+		t.Run(query, func(t *testing.T) {
+			get(t, owner, query, http.StatusBadRequest)
+		})
+	}
+
+	next := page(t, owner, combined+"&limit=1", second)
+	if next == nil {
+		t.Fatal("missing filtered cursor")
+	}
+	cursor := "cursor=" + url.QueryEscape(*next)
+	for _, query := range []string{
+		cursor,
+		strings.Replace(combined, from, "from="+before.Format(time.RFC3339Nano), 1) + "&" + cursor,
+		strings.Replace(combined, to, "to="+after.Add(time.Microsecond).Format(time.RFC3339Nano), 1) + "&" + cursor,
+		strings.Replace(combined, "actor=go-api", "actor=infra", 1) + "&" + cursor,
+		strings.Replace(combined, "action=agent.created", "action=agent.created_extra", 1) + "&" + cursor,
+		strings.Replace(combined, "outcome=success", "outcome=denied", 1) + "&" + cursor,
+		strings.Replace(combined, "entity="+entityID, "entity="+first, 1) + "&" + cursor,
+		strings.Replace(combined, "&actor=go-api", "", 1) + "&" + cursor,
+		combined + "&" + cursor + "%21", combined + "&" + cursor + "&" + cursor,
+	} {
+		get(t, owner, query, http.StatusBadRequest)
+	}
+	get(t, other, combined+"&"+cursor, http.StatusBadRequest)
+
+	seed(owner, deniedAfterCursor, at, "service", "go-api", "agent.created", "denied", entityID)
+	seed(owner, inserted, at, "service", "go-api", "agent.created", "success", entityID)
+	equivalent := "entity=" + entityID + "&to=2026-12-02T13:00:00.123451%2B01:00" +
+		"&outcome=success&limit=2&actor=go-api&action=agent.created&from=2026-12-02T11:00:00.123450-01:00"
+	if next := page(t, owner, cursor+"&"+equivalent, first); next != nil {
+		t.Fatal("unexpected cursor after last filtered page")
+	}
+
+	payload := []byte(`{"account":"` + owner.identity.AccountID + `","id":"` + second + `","recorded_at":"` + at.Format(time.RFC3339Nano) + `"}`)
+	mac := hmac.New(sha256.New, agentCursorKey)
+	_, _ = mac.Write([]byte("audit-events-v1\x00"))
+	_, _ = mac.Write(payload)
+	legacy := "cursor=" + base64.RawURLEncoding.EncodeToString(payload) + "." + base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+	page(t, owner, legacy, first, deniedAfterCursor, lower)
+	get(t, owner, combined+"&"+legacy, http.StatusBadRequest)
 }
 
 func TestAuditWidgetRequestIDProvenanceSQL(t *testing.T) {

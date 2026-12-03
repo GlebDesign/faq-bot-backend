@@ -1938,7 +1938,37 @@
   {
     "name": "listAuditEvents.unknown_filter",
     "method": "GET",
-    "path": "/api/v1/audit-events?action=agent.created",
+    "path": "/api/v1/audit-events?account_id=00000000-0000-4000-8000-000000000431",
+    "headers": {
+      "X-Request-ID": "req_demo"
+    },
+    "body": null,
+    "valid": false
+  },
+  {
+    "name": "listAuditEvents.combined_filters",
+    "method": "GET",
+    "path": "/api/v1/audit-events?from=2026-12-02T10:00:00Z&to=2026-12-02T11:00:00Z&actor=go-api&action=agent.created&outcome=success&entity=00000000-0000-4000-8000-000000000431",
+    "headers": {
+      "X-Request-ID": "req_demo"
+    },
+    "body": null,
+    "valid": true
+  },
+  {
+    "name": "listAuditEvents.invalid_timestamp",
+    "method": "GET",
+    "path": "/api/v1/audit-events?from=2026-12-02T10:00:00.1234567Z",
+    "headers": {
+      "X-Request-ID": "req_demo"
+    },
+    "body": null,
+    "valid": false
+  },
+  {
+    "name": "listAuditEvents.invalid_action",
+    "method": "GET",
+    "path": "/api/v1/audit-events?action=agent.created%27",
     "headers": {
       "X-Request-ID": "req_demo"
     },

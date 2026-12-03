@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strconv"
 	"time"
 
 	"faqbot/backend/internal/db"
@@ -77,12 +78,34 @@ const auditEventProjection = `SELECT id, account_id, actor_id, action, entity_ty
 		THEN request_id END, recorded_at
 	FROM audit_events WHERE account_id = $1`
 
-func (a *AuditReader) List(ctx context.Context, accountID string, limit int, afterID string, afterTime time.Time) ([]models.AuditEntry, error) {
+func (a *AuditReader) List(ctx context.Context, accountID string, limit int, afterID string, afterTime time.Time, filters models.AuditFilters) ([]models.AuditEntry, error) {
 	query := auditEventProjection
 	args := []any{accountID, limit}
+	addArg := func(value any) string {
+		args = append(args, value)
+		return "$" + strconv.Itoa(len(args))
+	}
+	if filters.From != nil {
+		query += " AND recorded_at >= " + addArg(*filters.From)
+	}
+	if filters.To != nil {
+		query += " AND recorded_at < " + addArg(*filters.To)
+	}
+	for _, filter := range []struct {
+		column string
+		value  string
+	}{
+		{"actor_id", filters.ActorID},
+		{"action", filters.Action},
+		{"outcome", filters.Outcome},
+		{"entity_id", filters.EntityID},
+	} {
+		if filter.value != "" {
+			query += " AND " + filter.column + " = " + addArg(filter.value)
+		}
+	}
 	if afterID != "" {
-		query += ` AND (recorded_at, id) < ($3::timestamptz, $4::uuid)`
-		args = append(args, afterTime, afterID)
+		query += " AND (recorded_at, id) < (" + addArg(afterTime) + "::timestamptz, " + addArg(afterID) + "::uuid)"
 	}
 	query += ` ORDER BY recorded_at DESC, id DESC LIMIT $2`
 	rows, err := a.pool.QueryContext(ctx, query, args...)

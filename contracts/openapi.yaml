@@ -2619,7 +2619,9 @@ paths:
         - owner_or_audit_read
       description: >-
         Доступ владельцу или администратору с audit.read по сессии своей компании.
-        Порядок recorded_at DESC, id DESC. Неизвестные параметры и неверный курсор возвращают 400.
+        Порядок recorded_at DESC, id DESC. Фильтры применяются совместно (AND).
+        Интервал по recorded_at включает from и исключает to, при обеих границах from должен быть раньше to.
+        Некорректные, пустые, повторённые или неизвестные параметры возвращают 400.
         Отказ по роли записывает audit.access_denied в журнал компании; ошибка записи возвращает 500.
       security:
         - CabinetIdentity: []
@@ -2628,6 +2630,52 @@ paths:
         - "$ref": "#/components/parameters/RequestID"
         - "$ref": "#/components/parameters/Limit"
         - "$ref": "#/components/parameters/AuditCursor"
+        - name: from
+          in: query
+          description: Включённая нижняя граница recorded_at. RFC3339 с часовым поясом, секундами 00–59 и точностью до 6 знаков после секунды.
+          schema:
+            type: string
+            format: date-time
+            pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-5][0-9](\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$'
+          example: '2026-12-02T10:00:00Z'
+        - name: to
+          in: query
+          description: Исключённая верхняя граница recorded_at. RFC3339 с часовым поясом, секундами 00–59 и точностью до 6 знаков после секунды.
+          schema:
+            type: string
+            format: date-time
+            pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-5][0-9](\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$'
+          example: '2026-12-02T11:00:00Z'
+        - name: actor
+          in: query
+          description: Точный идентификатор инициатора. UUID в нижнем регистре или имя сервиса.
+          schema:
+            type: string
+            pattern: '^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|go-api|ai-worker|auth-gateway|infra)$'
+          example: go-api
+        - name: action
+          in: query
+          description: Точный код события в формате audit_events.
+          schema:
+            type: string
+            maxLength: 120
+            pattern: '^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$'
+          example: agent.created
+        - name: outcome
+          in: query
+          description: Точный исход события.
+          schema:
+            type: string
+            enum: [success, denied, failure, pending]
+          example: success
+        - name: entity
+          in: query
+          description: Точный UUID объекта (entity_id) в нижнем регистре.
+          schema:
+            type: string
+            format: uuid
+            pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+          example: '00000000-0000-4000-8000-000000000431'
       responses:
         '200':
           "$ref": "#/components/responses/AuditPage"
@@ -5434,7 +5482,11 @@ components:
         type: string
         minLength: 1
         maxLength: 512
-      description: Подписанный курсор журнала текущей компании. Чужой или неверный курсор возвращает 400.
+      description: >-
+        Подписанный курсор журнала текущей компании, связанный с позицией и нормализованными фильтрами.
+        Порядок параметров, эквивалентное время с другим смещением и изменение limit сохраняют курсор.
+        При смене фильтров запросите первую страницу без курсора. Чужой или неверный курсор возвращает 400.
+        Курсоры, выданные до появления фильтров, действуют для списка без фильтров.
     Cursor:
       name: cursor
       in: query

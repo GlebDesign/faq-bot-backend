@@ -54,3 +54,12 @@ type AuditEntry struct {
 	RequestID    *string
 	RecordedAt   time.Time
 }
+
+type AuditFilters struct {
+	From     *time.Time
+	To       *time.Time
+	ActorID  string
+	Action   string
+	Outcome  string
+	EntityID string
+}
