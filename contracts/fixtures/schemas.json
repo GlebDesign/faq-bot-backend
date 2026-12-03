@@ -1062,7 +1062,7 @@
       "category": "technical",
       "agent_id": null,
       "description": "Не удаётся загрузить документ",
-      "id": "ticket_a1",
+      "id": "00000000-0000-4000-8000-000000000250",
       "status": "open",
       "history": [
         {
@@ -1090,7 +1090,7 @@
           "category": "technical",
           "agent_id": null,
           "description": "Не удаётся загрузить документ",
-          "id": "ticket_a1",
+          "id": "00000000-0000-4000-8000-000000000250",
           "status": "open",
           "history": [
             {
@@ -1133,7 +1133,7 @@
     "valid": true,
     "body": {
       "id": "attachment_a1",
-      "ticket_id": "ticket_a1",
+      "ticket_id": "00000000-0000-4000-8000-000000000250",
       "filename": "diagnostic.txt",
       "detected_type": null,
       "size": 100,

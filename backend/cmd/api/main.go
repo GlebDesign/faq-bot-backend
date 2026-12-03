@@ -66,6 +66,7 @@ func run(logger *slog.Logger) (err error) {
 	var widgetConfigs *handlers.WidgetConfigHandler
 	var chat *handlers.ChatHandler
 	var packages *handlers.PackageHandler
+	var support *handlers.SupportHandler
 	var auditEvents *handlers.AuditHandler
 	if cfg.AuthEnabled {
 		authStore := repository.NewAuthWithTrial(pool, cfg.TrialRequests, cfg.TrialDays)
@@ -79,6 +80,7 @@ func run(logger *slog.Logger) (err error) {
 		agents = handlers.NewAgentHandler(authService, service.NewAgents(pool, agentStore, audit, agentStore, cfg.AgentCursorKey), cfg.AuthOrigin)
 		chat = handlers.NewChatHandler(authService, service.NewChat(pool, repository.NewChat(pool), cfg.AgentCursorKey), cfg.AuthOrigin)
 		packages = handlers.NewPackageHandler(authService, service.NewPackages(pool, repository.NewPackages(pool), quota, audit, cfg.AgentCursorKey), cfg.AuthOrigin)
+		support = handlers.NewSupportHandler(authService, service.NewSupport(pool, repository.NewSupport(pool), audit, cfg.AgentCursorKey), cfg.AuthOrigin)
 		recoveryCtx, stopRecovery := context.WithCancel(ctx)
 		recoveryDone := make(chan struct{})
 		go func() {
@@ -91,7 +93,7 @@ func run(logger *slog.Logger) (err error) {
 		}()
 	}
 	server := &http.Server{
-		Handler:           handlers.NewHandler(health, auth, agents, widgetConfigs, chat, packages, auditEvents),
+		Handler:           handlers.NewHandler(health, auth, agents, widgetConfigs, chat, packages, auditEvents, support),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,

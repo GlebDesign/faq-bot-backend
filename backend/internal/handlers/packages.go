@@ -101,7 +101,7 @@ func decodePackageDecision(w http.ResponseWriter, r *http.Request) models.Packag
 	if err != nil || media != "application/json" {
 		return models.PackageDecision{}
 	}
-	fields := decodePackageDecisionObject(json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)))
+	fields := decodeJSONObject(json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)))
 	if len(fields) != 2 {
 		return models.PackageDecision{}
 	}
@@ -109,7 +109,7 @@ func decodePackageDecision(w http.ResponseWriter, r *http.Request) models.Packag
 	case "rejected":
 		return models.PackageDecision{Status: "rejected", Reason: packageDecisionString(fields["reason"])}
 	case "approved":
-		basis := decodePackageDecisionObject(json.NewDecoder(bytes.NewReader(fields["basis"])))
+		basis := decodeJSONObject(json.NewDecoder(bytes.NewReader(fields["basis"])))
 		switch packageDecisionString(basis["kind"]) {
 		case "external_order":
 			if len(basis) == 2 {
@@ -124,7 +124,7 @@ func decodePackageDecision(w http.ResponseWriter, r *http.Request) models.Packag
 	return models.PackageDecision{}
 }
 
-func decodePackageDecisionObject(dec *json.Decoder) map[string]json.RawMessage {
+func decodeJSONObject(dec *json.Decoder) map[string]json.RawMessage {
 	if token, err := dec.Token(); err != nil || token != json.Delim('{') {
 		return nil
 	}

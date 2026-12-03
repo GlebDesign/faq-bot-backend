@@ -25,7 +25,7 @@ func TestWidgetConfigSnapshotBackfill(t *testing.T) {
 	}
 	dir := t.TempDir()
 	for _, path := range files {
-		if filepath.Base(path)[:6] == "000011" {
+		if filepath.Base(path)[:6] >= "000011" {
 			continue
 		}
 		copyMigrations(t, dir, filepath.Base(path))
