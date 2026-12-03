@@ -1212,7 +1212,7 @@
     "schema": "ContactReceipt",
     "valid": true,
     "body": {
-      "request_id": "lead_a1",
+      "request_id": "00000000-0000-4000-8000-000000000501",
       "status": "received"
     }
   },
@@ -1227,7 +1227,7 @@
     "schema": "ContactRequest",
     "valid": true,
     "body": {
-      "id": "lead_a1",
+      "id": "00000000-0000-4000-8000-000000000501",
       "agent_id": "agent_a1",
       "conversation_id": "conv_a1",
       "message_id": "msg_a1",
@@ -1242,7 +1242,7 @@
     "schema": "ContactRequest",
     "valid": true,
     "body": {
-      "id": "lead_a1",
+      "id": "00000000-0000-4000-8000-000000000501",
       "agent_id": "agent_a1",
       "conversation_id": "conv_a1",
       "message_id": "msg_a1",
@@ -1264,7 +1264,7 @@
     "body": {
       "items": [
         {
-          "id": "lead_a1",
+          "id": "00000000-0000-4000-8000-000000000501",
           "agent_id": "agent_a1",
           "conversation_id": "conv_a1",
           "message_id": "msg_a1",
