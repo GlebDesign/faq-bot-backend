@@ -16,7 +16,7 @@ def unit_vector(values: list[float]) -> list[float]:
 
 
 class Store:
-    """Local prototype store: SQL scope first, then linear cosine search in Python."""
+    """SQLite knowledge store with account/agent isolation."""
 
     def __init__(self, path: Path):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -43,7 +43,6 @@ class Store:
                     REFERENCES documents(account, agent, document_id) ON DELETE CASCADE
             );
         """)
-        # Local SQLite compatibility only; these are not backend/PostgreSQL migrations.
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
             columns = {row["name"] for row in self.db.execute("PRAGMA table_info(chunks)")}
@@ -70,7 +69,7 @@ class Store:
 
     def replace(self, scope: Scope, document_id: str, filename: str, fingerprint: str,
                 embedding_key: str, texts: list[dict], vectors: list[list[float]]) -> int:
-        # Embeddings and all validation finish before the transaction touches the active version.
+        # Keep the previous index until all embeddings are ready.
         args = self.args(scope)
         with self.db:
             old = self.db.execute("SELECT fingerprint FROM documents WHERE account=? AND agent=? AND document_id=?",

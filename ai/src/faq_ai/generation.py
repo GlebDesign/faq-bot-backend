@@ -1,4 +1,4 @@
-"""Bounded model calls with a finite queue, deadline and cooperative cancellation."""
+"""Generation limits, deadlines and cancellation."""
 import asyncio
 import math
 import threading

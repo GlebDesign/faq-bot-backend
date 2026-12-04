@@ -1,4 +1,4 @@
-"""Deterministic grading of a versioned, explicitly labelled regression corpus."""
+"""Score the fixed local regression dataset."""
 import hashlib
 import importlib.metadata
 import sys
@@ -133,7 +133,6 @@ def evaluate(settings, dataset_path=DATA_DIR / "cases.json", protocol_path=DATA_
     dataset_bytes, protocol_bytes = Path(dataset_path).read_bytes(), Path(protocol_path).read_bytes()
     dataset = Dataset.model_validate_json(dataset_bytes)
     protocol = Protocol.model_validate_json(protocol_bytes)
-    # Freeze all inputs before inference. Model outputs never determine labels or thresholds.
     manifest = {"dataset_version": dataset.version, "dataset_sha256": hashlib.sha256(dataset_bytes).hexdigest(),
                 "protocol_version": protocol.version, "protocol_sha256": hashlib.sha256(protocol_bytes).hexdigest(),
                 "protocol_status": protocol.status, "dataset_review_status": dataset.review_status,

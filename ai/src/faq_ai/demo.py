@@ -9,7 +9,7 @@ from faq_ai.store import Store
 
 
 def run_demo(temp_parent: Path) -> dict:
-    """Exercise the actual pipeline with explicitly non-LLM fixtures."""
+    """Offline smoke check without an LLM."""
     temp_parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="faq-demo-", dir=temp_parent) as directory:
         root = Path(directory)

@@ -1,4 +1,4 @@
-"""Standalone mTLS transport probe; deliberately does not invoke RAG or models."""
+"""mTLS gRPC probe returning a fixed no_answer response."""
 import argparse
 import json
 import math
@@ -21,8 +21,7 @@ class ProbeService(ai_pb2_grpc.AIServiceServicer):
         self.wait_seconds = wait_seconds
 
     def GenerateAnswer(self, request, context):
-        # Scope is supplied by authenticated Go code. This probe has no storage
-        # and cannot decide whether an account owns an agent or a revision.
+        # Go checks ownership; this probe only validates required fields.
         required = ("request_id", "account_id", "agent_id", "question")
         if any(not getattr(request, name).strip() for name in required):
             context.abort(grpc.StatusCode.INVALID_ARGUMENT, "Missing required request field")
@@ -46,7 +45,6 @@ class ProbeService(ai_pb2_grpc.AIServiceServicer):
             embedding_model="none:transport-probe",
             prompt_version="transport-probe-v1",
         )
-        # No active revision is asserted: this server never reads knowledge.
         emit("rpc_completed", request_id=request.request_id, reason=response.reason)
         return response
 

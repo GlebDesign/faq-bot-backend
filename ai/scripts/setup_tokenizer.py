@@ -1,4 +1,4 @@
-"""Download only pinned tokenizer metadata; no model weights or inference."""
+"""Download and verify the Qwen tokenizer files."""
 import hashlib
 import json
 import urllib.request

@@ -32,7 +32,6 @@ class RagService:
         require_local_tracing()
         self.store, self.backend, self.settings = store, backend, settings
 
-
     def embed(self, texts: list[str] | str) -> list[list[float]]:
         try:
             raw = ([self.backend.embeddings.embed_query(texts)] if isinstance(texts, str)
@@ -82,12 +81,10 @@ class RagService:
             raise AppError("invalid_encoding", "Текст должен кодироваться в UTF-8.") from exc
         if size > MAX_DOCUMENT_BYTES:
             raise AppError("file_too_large", "Текст превышает лимит 2 MB в UTF-8.")
-        return self._index_text(scope, text, document_id, name)
-
-    def _index_text(self, scope, text, document_id, source_name):
         if not text.strip() or "\x00" in text:
             raise AppError("invalid_document", "Text is empty or contains binary characters.")
-        return self._index_sections(scope, parse_bytes(text.encode("utf-8"), "text"), document_id, source_name)
+        sections = parse_bytes(text.encode("utf-8"), "text")
+        return self._index_sections(scope, sections, document_id, name)
 
     def _index_sections(self, scope, sections, document_id, source_name):
         fingerprint = digest(json.dumps([
@@ -177,7 +174,7 @@ class RagService:
                     budget -= len(chunk["content"])
         if not selected:
             return result("insufficient_evidence")
-        # Short request-local references reduce copying errors; public results keep real IDs.
+        # Use short IDs in the prompt; return the original chunk IDs in sources.
         by_id = {f"S{i}": chunk for i, chunk in enumerate(selected, 1)}
         payload = json.dumps({"question": question, "sources": [
             {"chunk_id": reference, "text": chunk["content"]} for reference, chunk in by_id.items()

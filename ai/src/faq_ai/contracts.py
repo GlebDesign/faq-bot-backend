@@ -1,4 +1,4 @@
-"""Pinned AI consumer inputs, copied byte-for-byte from the backend author's PR."""
+"""Verify the pinned proto and fixture hashes."""
 import hashlib
 import json
 from pathlib import Path

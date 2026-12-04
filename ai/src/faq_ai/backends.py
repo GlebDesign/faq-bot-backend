@@ -1,12 +1,11 @@
 import asyncio
 import hashlib
-
-import httpx
 import json
 import re
 from dataclasses import dataclass
 from typing import Any
 
+import httpx
 from langchain_core.embeddings import Embeddings
 from langchain_core.exceptions import OutputParserException
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -48,7 +47,7 @@ EXTRACTIVE_PROMPT = """Ты FAQ-помощник компании. Выбери 
 """
 
 
-def _selection_request(payload, budget=None):
+def _selection_request(payload, budget):
     choices = {}
     for source in payload['sources']:
         text = source['text']
@@ -77,12 +76,9 @@ def _selection_request(payload, budget=None):
         }, ensure_ascii=False))]
         return choices, messages, schema
 
-    if budget is None:
-        return request(choices)
     items = list(choices.items())
     left, right, best = 1, len(items), None
-    # Count O(log N) prefixes, so a document with many short lines cannot make
-    # context trimming monopolize the event loop for thousands of recounts.
+    # Binary search avoids tokenizing every possible excerpt prefix.
     while left <= right:
         middle = (left + right) // 2
         candidate = request(dict(items[:middle]))
@@ -106,14 +102,6 @@ def _selection_result(choices, result):
         raise AppError('invalid_model_output', 'Модель вернула неизвестные или повторные цитаты.')
     claims = [Claim(chunk_id=choices[key][0], quote=choices[key][1]) for key in ids]
     return AnswerDraft(has_answer=bool(claims), claims=claims), result['raw'].usage_metadata or {}
-
-
-def select_excerpts(chat, payload):
-    choices, messages, schema = _selection_request(payload)
-    if not choices:
-        return AnswerDraft(has_answer=False, claims=[]), {}
-    result = chat.with_structured_output(schema, method='json_schema', include_raw=True).invoke(messages)
-    return _selection_result(choices, result)
 
 
 async def aselect_excerpts(chat, payload, budget):
@@ -183,14 +171,13 @@ def tokens(text: str) -> set[str]:
 
 
 class DemoEmbeddings(Embeddings):
-    """Deterministic token hashes, NOT a semantic embedding model."""
+    """Token hashes for offline tests; not semantic embeddings."""
 
     def embed_query(self, text: str) -> list[float]:
         vector = [0.0] * 8192
         for token in tokens(text):
             index = int.from_bytes(hashlib.sha256(token.encode()).digest()[:4], "big") % len(vector)
             vector[index] += 1
-        # Empty queries remain processable; they won't overlap ordinary documents.
         if not any(vector):
             vector[-1] = 1
         return vector

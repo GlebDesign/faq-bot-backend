@@ -1,7 +1,6 @@
-"""Exercise the shared fixture and the unchanged Go ai-check against a Python process."""
+"""Check Go/Python gRPC interoperability."""
 import argparse
 import base64
-import hashlib
 import json
 import os
 import queue
@@ -17,15 +16,12 @@ from pathlib import Path
 import grpc
 
 from faq.ai.v1 import ai_pb2, ai_pb2_grpc
-from faq_ai.contracts import PROTO, FIXTURE, verify_contracts
+from faq_ai.contracts import PROTO, FIXTURE, sha256_lf, verify_contracts
 from _backend_fixture import backend_source, go_environment
 
 
-ROOT = Path(__file__).resolve().parents[2]
-
-
 def make_test_certs(directory):
-    # Ephemeral development PKI only; deployment identities/rotation belong to SRE-030.
+    # Test certificates expire after one day.
     from cryptography import x509
     from cryptography.hazmat.primitives import hashes, serialization
     from cryptography.hazmat.primitives.asymmetric import rsa
@@ -88,7 +84,7 @@ def run_check(go, tls_dir, temporary, backend_root):
     go = shutil.which(go) or str(Path(go).resolve())
     verify_contracts()
     proto = PROTO
-    print("proto_sha256_lf=" + hashlib.sha256(proto.read_bytes().replace(b'\r\n', b'\n')).hexdigest(), flush=True)
+    print("proto_sha256_lf=" + sha256_lf(proto), flush=True)
     binary = temporary / ("ai-check.exe" if os.name == "nt" else "ai-check")
     environment = go_environment()
     subprocess.run([go, "build", "-o", str(binary), "./cmd/ai-check"], cwd=backend_root,

@@ -1,4 +1,4 @@
-"""Build and check the isolated gRPC image using the unchanged Go probe."""
+"""Build the Python gRPC image and check it with Go."""
 import argparse
 import json
 import os
@@ -83,7 +83,6 @@ def verify(docker, go, backend_root):
             path.write_text(json.dumps(report, indent=2), encoding="utf-8")
             print(json.dumps(report, indent=2), flush=True)
         finally:
-            # Only the container created above is stopped; --rm removes it.
             subprocess.run([docker, "stop", "--time", "2", container],
                            stdout=subprocess.DEVNULL, check=False, timeout=15)
 

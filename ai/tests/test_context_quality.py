@@ -19,7 +19,6 @@ def test_template_counts_tokens_not_characters_and_does_not_execute_document_tem
     tokenizer.pre_tokenizer = pre_tokenizers.Whitespace()
     budget = PromptBudget(tokenizer, "{% for message in messages %}{{ message.content }} {% endfor %}", 10)
     assert budget.count([SystemMessage(content="hello"), HumanMessage(content="world")]) == 2
-    # User content is data inserted into the template once, never a new template.
     assert budget.count([HumanMessage(content="{{ 9 * 9 }}")]) > 0
 
 

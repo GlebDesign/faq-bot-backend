@@ -1,4 +1,4 @@
-"""Per-request stage timings. Logs contain no question, prompt, source or tenant IDs."""
+"""Request timings and technical logs."""
 import json
 import logging
 import time

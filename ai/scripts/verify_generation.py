@@ -1,4 +1,4 @@
-"""Measure client cancellation against a real, already warmed Ollama request."""
+"""Check cancellation during Ollama inference."""
 import asyncio
 import json
 import time

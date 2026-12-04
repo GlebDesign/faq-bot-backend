@@ -1,4 +1,4 @@
-"""Read-only Go consumer fixture; never copy files into the working backend module."""
+"""Export the Go contract checker into a temporary directory."""
 import os
 import shutil
 import subprocess
@@ -51,8 +51,6 @@ def backend_source(checkout=None):
                 else:
                     shutil.copyfile(source, target)
         else:
-            # Fetching test inputs does not merge them, update branch refs or
-            # write into the working backend module.
             commit = manifest["commit"]
             if subprocess.run(["git", "cat-file", "-e", f"{commit}^{{commit}}"], cwd=ROOT,
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
@@ -67,5 +65,5 @@ def backend_source(checkout=None):
                         raise ValueError("Unsafe backend test archive")
                 source.extractall(repo, filter="data")
         check_checkout(repo)
-        print("Using backend author code in an isolated temporary fixture, not the working backend module", flush=True)
+        print("Go test fixture ready", flush=True)
         yield repo / "backend"

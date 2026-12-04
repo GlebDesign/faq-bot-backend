@@ -1,3 +1,3 @@
-"""FAQ Bot AI prototype. No public API or account authentication."""
+"""FAQ bot AI module."""
 
 __version__ = "0.1.0"

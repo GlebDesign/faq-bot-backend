@@ -1,4 +1,4 @@
-"""Count the pinned Qwen chat template before inference, with reserved output space."""
+"""Token budget for the Qwen chat template."""
 import hashlib
 import json
 from pathlib import Path

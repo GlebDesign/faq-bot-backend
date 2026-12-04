@@ -1,3 +1,4 @@
+import asyncio
 import json
 
 import httpx
@@ -11,8 +12,7 @@ from faq_ai.store import Store
 
 
 @pytest.mark.parametrize("response_kind", ["valid", "missing", "invalid_json", "unavailable", "timeout"])
-def test_real_langchain_adapters_with_mocked_ollama_http(tmp_path, monkeypatch, response_kind):
-    """Real ChatOllama/OllamaEmbeddings; HTTP fixtures, not model-quality evidence."""
+def test_ollama_adapter_http_responses(tmp_path, monkeypatch, response_kind):
     class Budget:
         input_limit = 10000
         def count(self, messages):
@@ -95,21 +95,21 @@ def test_real_langchain_adapters_with_mocked_ollama_http(tmp_path, monkeypatch, 
 @pytest.mark.parametrize("selected", [["unknown"], ["Q1", "Q1"]])
 def test_extractive_selection_rejects_unknown_or_duplicate_citations(selected):
     from types import SimpleNamespace
-    from faq_ai.backends import select_excerpts
+    from faq_ai.backends import aselect_excerpts
     class Structured:
-        def invoke(self, messages):
+        async def ainvoke(self, messages):
             return {"parsed": {"citation_ids": selected}, "raw": SimpleNamespace(usage_metadata={})}
     class Chat:
         def with_structured_output(self, *args, **kwargs):
             return Structured()
     with pytest.raises(AppError) as error:
-        select_excerpts(Chat(), {"question": "Доставка?", "sources": [
-            {"chunk_id": "S1", "text": "Доставка в Москву стоит 500 рублей."}]})
+        asyncio.run(aselect_excerpts(Chat(), {"question": "Доставка?", "sources": [
+            {"chunk_id": "S1", "text": "Доставка в Москву стоит 500 рублей."}]},
+            SimpleNamespace(input_limit=10000, count=lambda messages: 100)))
     assert error.value.code == "invalid_model_output"
 
 
 def test_cancellation_reaches_the_real_langchain_async_http_adapter(monkeypatch):
-    import asyncio
     from faq_ai.generation import CallControl
     from faq_ai.rag import PROMPT
     class Budget:
