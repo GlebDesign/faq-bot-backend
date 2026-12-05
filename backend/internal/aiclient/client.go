@@ -1,0 +1,64 @@
+package aiclient
+
+import (
+	"context"
+	"crypto/tls"
+	"errors"
+	"time"
+
+	"faqbot/backend/internal/aipb"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/status"
+)
+
+type Client struct {
+	conn    *grpc.ClientConn
+	stub    aipb.AIServiceClient
+	timeout time.Duration
+}
+
+type CallError struct {
+	Code  codes.Code
+	cause error
+}
+
+func (e *CallError) Error() string { return "AI RPC: " + e.Code.String() }
+func (e *CallError) Unwrap() error { return e.cause }
+
+func New(address string, config *tls.Config, timeout time.Duration) (*Client, error) {
+	if address == "" || config == nil || config.ServerName == "" || config.RootCAs == nil ||
+		len(config.Certificates) == 0 || config.InsecureSkipVerify || timeout <= 0 {
+		return nil, errors.New("invalid AI client configuration")
+	}
+	cfg := config.Clone()
+	if cfg.MinVersion < tls.VersionTLS12 {
+		cfg.MinVersion = tls.VersionTLS12
+	}
+	conn, err := grpc.NewClient(address, grpc.WithTransportCredentials(credentials.NewTLS(cfg)),
+		grpc.WithDisableRetry(), grpc.WithDefaultCallOptions(grpc.MaxCallRecvMsgSize(128000), grpc.MaxCallSendMsgSize(64000)))
+	if err != nil {
+		return nil, &CallError{Code: codes.Internal, cause: err}
+	}
+	return &Client{conn: conn, stub: aipb.NewAIServiceClient(conn), timeout: timeout}, nil
+}
+
+func (c *Client) Close() error { return c.conn.Close() }
+
+func (c *Client) Generate(ctx context.Context, req *aipb.GenerateAnswerRequest) (*aipb.GenerateAnswerResponse, error) {
+	if req.GetRequestId() == "" {
+		return nil, &CallError{Code: codes.InvalidArgument}
+	}
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+	res, err := c.stub.GenerateAnswer(ctx, req)
+	if err != nil {
+		return nil, &CallError{Code: status.Code(err), cause: errors.Join(err, ctx.Err())}
+	}
+	if res.GetRequestId() != req.GetRequestId() {
+		return nil, &CallError{Code: codes.DataLoss}
+	}
+	return res, nil
+}
