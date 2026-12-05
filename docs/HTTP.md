@@ -30,6 +30,9 @@ Go API использует стандартный `net/http.ServeMux`. Точк
 | `GET /api/v1/package-requests` | Список заявок компании | Сессия owner/admin текущей компании |
 | `GET /api/v1/package-requests/{id}` | Текущий статус заявки | Сессия owner/admin текущей компании |
 | `DELETE /api/v1/package-requests/{id}` | Отменить открытую заявку | То же, Origin и CSRF |
+| `GET /api/v1/contact-requests` | Список контактных заявок | Сессия участника компании |
+| `GET /api/v1/contact-requests/{id}` | Детали контактной заявки | Сессия участника компании |
+| `PATCH /api/v1/contact-requests/{id}` | Смена статуса контактной заявки | Сессия owner/admin, Origin, CSRF и Idempotency-Key |
 
 Полный набор настроек Auth описан в [BACKEND.md](BACKEND.md). В development без
 этих настроек Auth не подключается и возвращает 404. Неполная конфигурация
@@ -441,3 +444,9 @@ location ^~ /api/v1/platform/package-requests/ {
 
 Прокси передаёт Cookie, Origin, X-CSRF-Token и Idempotency-Key. Перед
 применением проверить конфигурацию командой `nginx -t`.
+
+## Кабинетные настройки виджета
+
+`GET` и `PATCH /api/v1/agents/{id}/widget-settings` читают и меняют черновик.
+`POST /api/v1/agents/{id}/widget-settings/reset` сбрасывает черновик.
+[Формат запросов и доступы](../backend/docs/WIDGET_CONFIG.md).

@@ -391,7 +391,7 @@
   {
     "name": "getWidgetSettings.success",
     "method": "GET",
-    "path": "/api/v1/agents/agent_a1/widget-settings",
+    "path": "/api/v1/agents/00000000-0000-4000-8000-000000000011/widget-settings",
     "status": 200,
     "body": {
       "config_revision": 1,
@@ -418,13 +418,15 @@
       }
     },
     "headers": {
-      "Cache-Control": "no-store"
+      "Cache-Control": "no-store",
+      "X-Request-ID": "req_demo",
+      "ETag": "\"1\""
     }
   },
   {
     "name": "getWidgetSettings.forbidden",
     "method": "GET",
-    "path": "/api/v1/agents/agent_a1/widget-settings",
+    "path": "/api/v1/agents/00000000-0000-4000-8000-000000000011/widget-settings",
     "status": 403,
     "body": {
       "code": "forbidden",
@@ -432,13 +434,14 @@
       "request_id": "req_demo"
     },
     "headers": {
-      "Cache-Control": "no-store"
+      "Cache-Control": "no-store",
+      "X-Request-ID": "req_demo"
     }
   },
   {
     "name": "getWidgetSettings.failure",
     "method": "GET",
-    "path": "/api/v1/agents/agent_a1/widget-settings",
+    "path": "/api/v1/agents/00000000-0000-4000-8000-000000000011/widget-settings",
     "status": 500,
     "body": {
       "code": "internal_error",
@@ -446,13 +449,14 @@
       "request_id": "req_demo"
     },
     "headers": {
-      "Cache-Control": "no-store"
+      "Cache-Control": "no-store",
+      "X-Request-ID": "req_demo"
     }
   },
   {
     "name": "updateWidgetSettings.success",
     "method": "PATCH",
-    "path": "/api/v1/agents/agent_a1/widget-settings",
+    "path": "/api/v1/agents/00000000-0000-4000-8000-000000000011/widget-settings",
     "status": 200,
     "body": {
       "config_revision": 1,
@@ -479,13 +483,15 @@
       }
     },
     "headers": {
-      "Cache-Control": "no-store"
+      "Cache-Control": "no-store",
+      "X-Request-ID": "req_demo",
+      "ETag": "\"1\""
     }
   },
   {
     "name": "updateWidgetSettings.forbidden",
     "method": "PATCH",
-    "path": "/api/v1/agents/agent_a1/widget-settings",
+    "path": "/api/v1/agents/00000000-0000-4000-8000-000000000011/widget-settings",
     "status": 403,
     "body": {
       "code": "forbidden",
@@ -493,13 +499,14 @@
       "request_id": "req_demo"
     },
     "headers": {
-      "Cache-Control": "no-store"
+      "Cache-Control": "no-store",
+      "X-Request-ID": "req_demo"
     }
   },
   {
     "name": "updateWidgetSettings.failure",
     "method": "PATCH",
-    "path": "/api/v1/agents/agent_a1/widget-settings",
+    "path": "/api/v1/agents/00000000-0000-4000-8000-000000000011/widget-settings",
     "status": 500,
     "body": {
       "code": "internal_error",
@@ -507,13 +514,14 @@
       "request_id": "req_demo"
     },
     "headers": {
-      "Cache-Control": "no-store"
+      "Cache-Control": "no-store",
+      "X-Request-ID": "req_demo"
     }
   },
   {
     "name": "resetWidgetSettings.success",
     "method": "POST",
-    "path": "/api/v1/agents/agent_a1/widget-settings/reset",
+    "path": "/api/v1/agents/00000000-0000-4000-8000-000000000011/widget-settings/reset",
     "status": 200,
     "body": {
       "config_revision": 1,
@@ -540,13 +548,15 @@
       }
     },
     "headers": {
-      "Cache-Control": "no-store"
+      "Cache-Control": "no-store",
+      "X-Request-ID": "req_demo",
+      "ETag": "\"1\""
     }
   },
   {
     "name": "resetWidgetSettings.forbidden",
     "method": "POST",
-    "path": "/api/v1/agents/agent_a1/widget-settings/reset",
+    "path": "/api/v1/agents/00000000-0000-4000-8000-000000000011/widget-settings/reset",
     "status": 403,
     "body": {
       "code": "forbidden",
@@ -554,13 +564,14 @@
       "request_id": "req_demo"
     },
     "headers": {
-      "Cache-Control": "no-store"
+      "Cache-Control": "no-store",
+      "X-Request-ID": "req_demo"
     }
   },
   {
     "name": "resetWidgetSettings.failure",
     "method": "POST",
-    "path": "/api/v1/agents/agent_a1/widget-settings/reset",
+    "path": "/api/v1/agents/00000000-0000-4000-8000-000000000011/widget-settings/reset",
     "status": 500,
     "body": {
       "code": "internal_error",
@@ -568,7 +579,8 @@
       "request_id": "req_demo"
     },
     "headers": {
-      "Cache-Control": "no-store"
+      "Cache-Control": "no-store",
+      "X-Request-ID": "req_demo"
     }
   },
   {
@@ -1563,11 +1575,12 @@
         "placeholder": "Введите вопрос",
         "button_label": "Открыть чат"
       },
-      "consent_version": "draft-v1",
-      "consent_text": "Черновой текст: разрешаю передать контакт компании для ответа."
+      "consent_version": "v1",
+      "consent_text": "Я согласен(на) передать мой email компании „Компания А“, чтобы она могла связаться со мной по этому вопросу"
     },
     "headers": {
-      "Cache-Control": "no-store"
+      "Cache-Control": "no-store",
+      "Access-Control-Allow-Origin": "https://shop.example.invalid"
     }
   },
   {
@@ -2187,7 +2200,7 @@
       "category": "technical",
       "agent_id": null,
       "description": "Не удаётся загрузить документ",
-      "id": "ticket_a1",
+      "id": "00000000-0000-4000-8000-000000000250",
       "status": "open",
       "history": [
         {
@@ -2241,7 +2254,7 @@
           "category": "technical",
           "agent_id": null,
           "description": "Не удаётся загрузить документ",
-          "id": "ticket_a1",
+          "id": "00000000-0000-4000-8000-000000000250",
           "status": "open",
           "history": [
             {
@@ -2303,13 +2316,13 @@
   {
     "name": "getSupportTicket.success",
     "method": "GET",
-    "path": "/api/v1/support/tickets/ticket_a1",
+    "path": "/api/v1/support/tickets/00000000-0000-4000-8000-000000000250",
     "status": 200,
     "body": {
       "category": "technical",
       "agent_id": null,
       "description": "Не удаётся загрузить документ",
-      "id": "ticket_a1",
+      "id": "00000000-0000-4000-8000-000000000250",
       "status": "open",
       "history": [
         {
@@ -2327,7 +2340,7 @@
   {
     "name": "getSupportTicket.forbidden",
     "method": "GET",
-    "path": "/api/v1/support/tickets/ticket_a1",
+    "path": "/api/v1/support/tickets/00000000-0000-4000-8000-000000000250",
     "status": 403,
     "body": {
       "code": "forbidden",
@@ -2341,7 +2354,7 @@
   {
     "name": "getSupportTicket.failure",
     "method": "GET",
-    "path": "/api/v1/support/tickets/ticket_a1",
+    "path": "/api/v1/support/tickets/00000000-0000-4000-8000-000000000250",
     "status": 500,
     "body": {
       "code": "internal_error",
@@ -2355,18 +2368,22 @@
   {
     "name": "updateSupportTicket.success",
     "method": "PATCH",
-    "path": "/api/v1/platform/support/tickets/ticket_a1",
+    "path": "/api/v1/platform/support/tickets/00000000-0000-4000-8000-000000000250",
     "status": 200,
     "body": {
       "category": "technical",
       "agent_id": null,
       "description": "Не удаётся загрузить документ",
-      "id": "ticket_a1",
-      "status": "open",
+      "id": "00000000-0000-4000-8000-000000000250",
+      "status": "in_progress",
       "history": [
         {
           "status": "open",
           "changed_at": "2026-10-22T12:00:00Z"
+        },
+        {
+          "status": "in_progress",
+          "changed_at": "2026-10-22T12:05:00Z"
         }
       ],
       "attachment_ids": [],
@@ -2379,7 +2396,7 @@
   {
     "name": "updateSupportTicket.forbidden",
     "method": "PATCH",
-    "path": "/api/v1/platform/support/tickets/ticket_a1",
+    "path": "/api/v1/platform/support/tickets/00000000-0000-4000-8000-000000000250",
     "status": 403,
     "body": {
       "code": "forbidden",
@@ -2393,7 +2410,7 @@
   {
     "name": "updateSupportTicket.failure",
     "method": "PATCH",
-    "path": "/api/v1/platform/support/tickets/ticket_a1",
+    "path": "/api/v1/platform/support/tickets/00000000-0000-4000-8000-000000000250",
     "status": 500,
     "body": {
       "code": "internal_error",
@@ -2407,11 +2424,11 @@
   {
     "name": "createAttachmentIntent.success",
     "method": "POST",
-    "path": "/api/v1/support/tickets/ticket_a1/attachments",
+    "path": "/api/v1/support/tickets/00000000-0000-4000-8000-000000000250/attachments",
     "status": 201,
     "body": {
       "id": "attachment_a1",
-      "ticket_id": "ticket_a1",
+      "ticket_id": "00000000-0000-4000-8000-000000000250",
       "filename": "diagnostic.txt",
       "detected_type": null,
       "size": 100,
@@ -2424,7 +2441,7 @@
   {
     "name": "createAttachmentIntent.forbidden",
     "method": "POST",
-    "path": "/api/v1/support/tickets/ticket_a1/attachments",
+    "path": "/api/v1/support/tickets/00000000-0000-4000-8000-000000000250/attachments",
     "status": 403,
     "body": {
       "code": "forbidden",
@@ -2438,7 +2455,7 @@
   {
     "name": "createAttachmentIntent.failure",
     "method": "POST",
-    "path": "/api/v1/support/tickets/ticket_a1/attachments",
+    "path": "/api/v1/support/tickets/00000000-0000-4000-8000-000000000250/attachments",
     "status": 500,
     "body": {
       "code": "internal_error",
@@ -2456,7 +2473,7 @@
     "status": 200,
     "body": {
       "id": "attachment_a1",
-      "ticket_id": "ticket_a1",
+      "ticket_id": "00000000-0000-4000-8000-000000000250",
       "filename": "diagnostic.txt",
       "detected_type": null,
       "size": 100,
@@ -2501,7 +2518,7 @@
     "status": 200,
     "body": {
       "id": "attachment_a1",
-      "ticket_id": "ticket_a1",
+      "ticket_id": "00000000-0000-4000-8000-000000000250",
       "filename": "diagnostic.txt",
       "detected_type": null,
       "size": 100,
@@ -2583,11 +2600,110 @@
     "path": "/api/v1/widget/conversations/conv_a1/contact-requests",
     "status": 201,
     "body": {
-      "request_id": "lead_a1",
+      "request_id": "00000000-0000-4000-8000-000000000501",
+      "status": "received"
+    },
+    "headers": {
+      "Cache-Control": "no-store",
+      "Access-Control-Allow-Origin": "https://shop.example.invalid"
+    }
+  },
+  {
+    "name": "createContactRequest.replay",
+    "method": "POST",
+    "path": "/api/v1/widget/conversations/conv_a1/contact-requests",
+    "status": 201,
+    "body": {
+      "request_id": "00000000-0000-4000-8000-000000000501",
       "status": "received"
     },
     "headers": {
       "Cache-Control": "no-store"
+    }
+  },
+  {
+    "name": "createContactRequest.refused",
+    "method": "POST",
+    "path": "/api/v1/widget/conversations/conv_a1/contact-requests",
+    "status": 400,
+    "body": {
+      "code": "invalid_request",
+      "message": "Требуется согласие на передачу email",
+      "request_id": "req_demo"
+    },
+    "headers": {
+      "Cache-Control": "no-store"
+    }
+  },
+  {
+    "name": "createContactRequest.stale_consent_version",
+    "method": "POST",
+    "path": "/api/v1/widget/conversations/conv_a1/contact-requests",
+    "status": 422,
+    "body": {
+      "code": "consent_required",
+      "message": "Требуется согласие с актуальным текстом",
+      "request_id": "req_demo"
+    },
+    "headers": {
+      "Cache-Control": "no-store"
+    }
+  },
+  {
+    "name": "createContactRequest.sibling_agent",
+    "method": "POST",
+    "path": "/api/v1/widget/conversations/conv_a1/contact-requests",
+    "status": 404,
+    "body": {
+      "code": "not_found",
+      "message": "Диалог или сообщение не найдено",
+      "request_id": "req_demo"
+    },
+    "headers": {
+      "Cache-Control": "no-store"
+    }
+  },
+  {
+    "name": "createContactRequest.changed_payload",
+    "method": "POST",
+    "path": "/api/v1/widget/conversations/conv_a1/contact-requests",
+    "status": 409,
+    "body": {
+      "code": "idempotency_conflict",
+      "message": "Ключ уже использован для других данных",
+      "request_id": "req_demo"
+    },
+    "headers": {
+      "Cache-Control": "no-store"
+    }
+  },
+  {
+    "name": "createContactRequest.duplicate_message",
+    "method": "POST",
+    "path": "/api/v1/widget/conversations/conv_a1/contact-requests",
+    "status": 409,
+    "body": {
+      "code": "conflict",
+      "message": "Для сообщения уже есть заявка",
+      "request_id": "req_demo"
+    },
+    "headers": {
+      "Cache-Control": "no-store"
+    }
+  },
+  {
+    "name": "createContactRequest.rate_limited",
+    "method": "POST",
+    "path": "/api/v1/widget/conversations/conv_a1/contact-requests",
+    "status": 429,
+    "body": {
+      "code": "rate_limited",
+      "message": "Превышен лимит новых заявок",
+      "request_id": "req_demo"
+    },
+    "headers": {
+      "Cache-Control": "no-store",
+      "Retry-After": "600"
     }
   },
   {
@@ -2626,12 +2742,12 @@
     "body": {
       "items": [
         {
-          "id": "lead_a1",
+          "id": "00000000-0000-4000-8000-000000000501",
           "agent_id": "agent_a1",
           "conversation_id": "conv_a1",
           "message_id": "msg_a1",
-          "contact": "SYNTHETIC_CONTACT",
-          "consent_version": "draft-v1",
+          "contact": "visitor@example.invalid",
+          "consent_version": "v1",
           "status": "new",
           "created_at": "2026-10-22T12:00:00Z"
         }
@@ -2686,15 +2802,15 @@
   {
     "name": "getContactRequest.success",
     "method": "GET",
-    "path": "/api/v1/contact-requests/lead_a1",
+    "path": "/api/v1/contact-requests/00000000-0000-4000-8000-000000000501",
     "status": 200,
     "body": {
-      "id": "lead_a1",
+      "id": "00000000-0000-4000-8000-000000000501",
       "agent_id": "agent_a1",
       "conversation_id": "conv_a1",
       "message_id": "msg_a1",
-      "contact": "SYNTHETIC_CONTACT",
-      "consent_version": "draft-v1",
+      "contact": "visitor@example.invalid",
+      "consent_version": "v1",
       "status": "new",
       "created_at": "2026-10-22T12:00:00Z"
     },
@@ -2703,9 +2819,41 @@
     }
   },
   {
+    "name": "getContactRequest.expired",
+    "method": "GET",
+    "path": "/api/v1/contact-requests/00000000-0000-4000-8000-000000000501",
+    "status": 200,
+    "body": {
+      "id": "00000000-0000-4000-8000-000000000501",
+      "agent_id": "agent_a1",
+      "conversation_id": "conv_a1",
+      "message_id": "msg_a1",
+      "consent_version": "v1",
+      "status": "new",
+      "created_at": "2026-10-22T12:00:00Z"
+    },
+    "headers": {
+      "Cache-Control": "no-store"
+    }
+  },
+  {
+    "name": "getContactRequest.foreign_account",
+    "method": "GET",
+    "path": "/api/v1/contact-requests/00000000-0000-4000-8000-000000000501",
+    "status": 404,
+    "body": {
+      "code": "not_found",
+      "message": "Заявка не найдена",
+      "request_id": "req_demo"
+    },
+    "headers": {
+      "Cache-Control": "no-store"
+    }
+  },
+  {
     "name": "getContactRequest.forbidden",
     "method": "GET",
-    "path": "/api/v1/contact-requests/lead_a1",
+    "path": "/api/v1/contact-requests/00000000-0000-4000-8000-000000000501",
     "status": 403,
     "body": {
       "code": "forbidden",
@@ -2719,7 +2867,7 @@
   {
     "name": "getContactRequest.failure",
     "method": "GET",
-    "path": "/api/v1/contact-requests/lead_a1",
+    "path": "/api/v1/contact-requests/00000000-0000-4000-8000-000000000501",
     "status": 500,
     "body": {
       "code": "internal_error",
@@ -2733,17 +2881,77 @@
   {
     "name": "updateContactRequest.success",
     "method": "PATCH",
-    "path": "/api/v1/contact-requests/lead_a1",
+    "path": "/api/v1/contact-requests/00000000-0000-4000-8000-000000000501",
     "status": 200,
     "body": {
-      "id": "lead_a1",
+      "id": "00000000-0000-4000-8000-000000000501",
       "agent_id": "agent_a1",
       "conversation_id": "conv_a1",
       "message_id": "msg_a1",
-      "contact": "SYNTHETIC_CONTACT",
-      "consent_version": "draft-v1",
-      "status": "new",
+      "contact": "visitor@example.invalid",
+      "consent_version": "v1",
+      "status": "in_progress",
       "created_at": "2026-10-22T12:00:00Z"
+    },
+    "headers": {
+      "Cache-Control": "no-store"
+    }
+  },
+  {
+    "name": "updateContactRequest.expired_replay",
+    "method": "PATCH",
+    "path": "/api/v1/contact-requests/00000000-0000-4000-8000-000000000501",
+    "status": 200,
+    "body": {
+      "id": "00000000-0000-4000-8000-000000000501",
+      "agent_id": "agent_a1",
+      "conversation_id": "conv_a1",
+      "message_id": "msg_a1",
+      "consent_version": "v1",
+      "status": "in_progress",
+      "created_at": "2026-10-22T12:00:00Z"
+    },
+    "headers": {
+      "Cache-Control": "no-store"
+    }
+  },
+  {
+    "name": "updateContactRequest.changed_payload",
+    "method": "PATCH",
+    "path": "/api/v1/contact-requests/00000000-0000-4000-8000-000000000501",
+    "status": 409,
+    "body": {
+      "code": "idempotency_conflict",
+      "message": "Ключ операции уже использован",
+      "request_id": "req_demo"
+    },
+    "headers": {
+      "Cache-Control": "no-store"
+    }
+  },
+  {
+    "name": "updateContactRequest.foreign_account",
+    "method": "PATCH",
+    "path": "/api/v1/contact-requests/00000000-0000-4000-8000-000000000501",
+    "status": 404,
+    "body": {
+      "code": "not_found",
+      "message": "Заявка не найдена",
+      "request_id": "req_demo"
+    },
+    "headers": {
+      "Cache-Control": "no-store"
+    }
+  },
+  {
+    "name": "updateContactRequest.invalid_transition",
+    "method": "PATCH",
+    "path": "/api/v1/contact-requests/00000000-0000-4000-8000-000000000501",
+    "status": 409,
+    "body": {
+      "code": "conflict",
+      "message": "Недопустимый переход статуса",
+      "request_id": "req_demo"
     },
     "headers": {
       "Cache-Control": "no-store"
@@ -2752,7 +2960,7 @@
   {
     "name": "updateContactRequest.forbidden",
     "method": "PATCH",
-    "path": "/api/v1/contact-requests/lead_a1",
+    "path": "/api/v1/contact-requests/00000000-0000-4000-8000-000000000501",
     "status": 403,
     "body": {
       "code": "forbidden",
@@ -2766,7 +2974,7 @@
   {
     "name": "updateContactRequest.failure",
     "method": "PATCH",
-    "path": "/api/v1/contact-requests/lead_a1",
+    "path": "/api/v1/contact-requests/00000000-0000-4000-8000-000000000501",
     "status": 500,
     "body": {
       "code": "internal_error",
@@ -2785,12 +2993,12 @@
     "body": {
       "items": [
         {
-          "id": "audit_a1",
-          "account_id": "account_a",
-          "actor_id": "user_a",
+          "id": "00000000-0000-4000-8000-000000000431",
+          "account_id": "00000000-0000-4000-8000-000000000401",
+          "actor_id": "00000000-0000-4000-8000-000000000411",
           "action": "agent.created",
           "resource_type": "agent",
-          "resource_id": "agent_a1",
+          "resource_id": "00000000-0000-4000-8000-000000000421",
           "request_id": "req_demo",
           "created_at": "2026-10-22T12:00:00Z"
         }
@@ -2798,7 +3006,8 @@
       "next_cursor": null
     },
     "headers": {
-      "Cache-Control": "no-store"
+      "Cache-Control": "no-store",
+      "X-Request-ID": "req_demo"
     }
   },
   {
@@ -2811,7 +3020,8 @@
       "next_cursor": null
     },
     "headers": {
-      "Cache-Control": "no-store"
+      "Cache-Control": "no-store",
+      "X-Request-ID": "req_demo"
     }
   },
   {
@@ -2821,11 +3031,12 @@
     "status": 403,
     "body": {
       "code": "forbidden",
-      "message": "Недостаточно прав",
+      "message": "Запрос запрещён",
       "request_id": "req_demo"
     },
     "headers": {
-      "Cache-Control": "no-store"
+      "Cache-Control": "no-store",
+      "X-Request-ID": "req_demo"
     }
   },
   {
@@ -2839,46 +3050,49 @@
       "request_id": "req_demo"
     },
     "headers": {
-      "Cache-Control": "no-store"
+      "Cache-Control": "no-store",
+      "X-Request-ID": "req_demo"
     }
   },
   {
     "name": "getAuditEvent.success",
     "method": "GET",
-    "path": "/api/v1/audit-events/audit_a1",
+    "path": "/api/v1/audit-events/00000000-0000-4000-8000-000000000431",
     "status": 200,
     "body": {
-      "id": "audit_a1",
-      "account_id": "account_a",
-      "actor_id": "user_a",
+      "id": "00000000-0000-4000-8000-000000000431",
+      "account_id": "00000000-0000-4000-8000-000000000401",
+      "actor_id": "00000000-0000-4000-8000-000000000411",
       "action": "agent.created",
       "resource_type": "agent",
-      "resource_id": "agent_a1",
+      "resource_id": "00000000-0000-4000-8000-000000000421",
       "request_id": "req_demo",
       "created_at": "2026-10-22T12:00:00Z"
     },
     "headers": {
-      "Cache-Control": "no-store"
+      "Cache-Control": "no-store",
+      "X-Request-ID": "req_demo"
     }
   },
   {
     "name": "getAuditEvent.forbidden",
     "method": "GET",
-    "path": "/api/v1/audit-events/audit_a1",
+    "path": "/api/v1/audit-events/00000000-0000-4000-8000-000000000431",
     "status": 403,
     "body": {
       "code": "forbidden",
-      "message": "Недостаточно прав",
+      "message": "Запрос запрещён",
       "request_id": "req_demo"
     },
     "headers": {
-      "Cache-Control": "no-store"
+      "Cache-Control": "no-store",
+      "X-Request-ID": "req_demo"
     }
   },
   {
     "name": "getAuditEvent.failure",
     "method": "GET",
-    "path": "/api/v1/audit-events/audit_a1",
+    "path": "/api/v1/audit-events/00000000-0000-4000-8000-000000000431",
     "status": 500,
     "body": {
       "code": "internal_error",
@@ -2886,7 +3100,58 @@
       "request_id": "req_demo"
     },
     "headers": {
-      "Cache-Control": "no-store"
+      "Cache-Control": "no-store",
+      "X-Request-ID": "req_demo"
+    }
+  },
+  {
+    "name": "getAuditEvent.nullable",
+    "method": "GET",
+    "path": "/api/v1/audit-events/00000000-0000-4000-8000-000000000432",
+    "status": 200,
+    "body": {
+      "id": "00000000-0000-4000-8000-000000000432",
+      "account_id": "00000000-0000-4000-8000-000000000401",
+      "actor_id": null,
+      "action": "audit.access_denied",
+      "resource_type": "audit",
+      "resource_id": null,
+      "request_id": null,
+      "created_at": "2026-10-22T11:00:00Z"
+    },
+    "headers": {
+      "Cache-Control": "no-store",
+      "X-Request-ID": "req_demo"
+    }
+  },
+  {
+    "name": "getAuditEvent.not_found",
+    "method": "GET",
+    "path": "/api/v1/audit-events/00000000-0000-4000-8000-000000000431",
+    "status": 404,
+    "body": {
+      "code": "not_found",
+      "message": "Ресурс не найден",
+      "request_id": "req_demo"
+    },
+    "headers": {
+      "Cache-Control": "no-store",
+      "X-Request-ID": "req_demo"
+    }
+  },
+  {
+    "name": "listAuditEvents.invalid_request",
+    "method": "GET",
+    "path": "/api/v1/audit-events",
+    "status": 400,
+    "body": {
+      "code": "invalid_request",
+      "message": "Некорректный запрос",
+      "request_id": "req_demo"
+    },
+    "headers": {
+      "Cache-Control": "no-store",
+      "X-Request-ID": "req_demo"
     }
   },
   {
@@ -2919,8 +3184,8 @@
         "placeholder": "Введите вопрос",
         "button_label": "Открыть чат"
       },
-      "consent_version": "draft-v1",
-      "consent_text": "Черновой текст: разрешаю передать контакт компании для ответа."
+      "consent_version": "v1",
+      "consent_text": "Я согласен(на) передать мой email компании „Компания А“, чтобы она могла связаться со мной по этому вопросу"
     },
     "headers": {
       "Cache-Control": "no-store"

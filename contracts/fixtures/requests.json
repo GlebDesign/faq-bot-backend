@@ -294,12 +294,10 @@
   {
     "name": "getWidgetSettings.valid",
     "method": "GET",
-    "path": "/api/v1/agents/agent_a1/widget-settings",
+    "path": "/api/v1/agents/00000000-0000-4000-8000-000000000011/widget-settings",
     "headers": {
       "X-Request-ID": "req_demo",
-      "Idempotency-Key": "op_demo_1",
-      "If-Match": "\"1\"",
-      "Content-Type": "application/json"
+      "Cookie": "faqbot_session=fixture-cabinet"
     },
     "body": null,
     "valid": true
@@ -307,7 +305,7 @@
   {
     "name": "updateWidgetSettings.valid",
     "method": "PATCH",
-    "path": "/api/v1/agents/agent_a1/widget-settings",
+    "path": "/api/v1/agents/00000000-0000-4000-8000-000000000011/widget-settings",
     "headers": {
       "X-Request-ID": "req_demo",
       "Idempotency-Key": "op_demo_1",
@@ -342,7 +340,7 @@
   {
     "name": "updateWidgetSettings.missing_idempotency",
     "method": "PATCH",
-    "path": "/api/v1/agents/agent_a1/widget-settings",
+    "path": "/api/v1/agents/00000000-0000-4000-8000-000000000011/widget-settings",
     "headers": {
       "X-Request-ID": "req_demo",
       "If-Match": "\"1\"",
@@ -376,7 +374,7 @@
   {
     "name": "updateWidgetSettings.invalid_revision",
     "method": "PATCH",
-    "path": "/api/v1/agents/agent_a1/widget-settings",
+    "path": "/api/v1/agents/00000000-0000-4000-8000-000000000011/widget-settings",
     "headers": {
       "X-Request-ID": "req_demo",
       "Idempotency-Key": "op_demo_1",
@@ -411,7 +409,7 @@
   {
     "name": "updateWidgetSettings.forged_account",
     "method": "PATCH",
-    "path": "/api/v1/agents/agent_a1/widget-settings",
+    "path": "/api/v1/agents/00000000-0000-4000-8000-000000000011/widget-settings",
     "headers": {
       "X-Request-ID": "req_demo",
       "Idempotency-Key": "op_demo_1",
@@ -447,7 +445,7 @@
   {
     "name": "resetWidgetSettings.valid",
     "method": "POST",
-    "path": "/api/v1/agents/agent_a1/widget-settings/reset",
+    "path": "/api/v1/agents/00000000-0000-4000-8000-000000000011/widget-settings/reset",
     "headers": {
       "X-Request-ID": "req_demo",
       "Idempotency-Key": "op_demo_1",
@@ -463,7 +461,7 @@
   {
     "name": "resetWidgetSettings.missing_idempotency",
     "method": "POST",
-    "path": "/api/v1/agents/agent_a1/widget-settings/reset",
+    "path": "/api/v1/agents/00000000-0000-4000-8000-000000000011/widget-settings/reset",
     "headers": {
       "X-Request-ID": "req_demo",
       "If-Match": "\"1\"",
@@ -478,7 +476,7 @@
   {
     "name": "resetWidgetSettings.invalid_revision",
     "method": "POST",
-    "path": "/api/v1/agents/agent_a1/widget-settings/reset",
+    "path": "/api/v1/agents/00000000-0000-4000-8000-000000000011/widget-settings/reset",
     "headers": {
       "X-Request-ID": "req_demo",
       "Idempotency-Key": "op_demo_1",
@@ -1047,7 +1045,7 @@
     "path": "/api/v1/widget/sessions",
     "headers": {
       "X-Request-ID": "req_demo",
-      "If-Match": "\"1\"",
+      "Origin": "https://shop.example.invalid",
       "Content-Type": "application/json"
     },
     "body": {
@@ -1061,7 +1059,7 @@
     "path": "/api/v1/widget/sessions",
     "headers": {
       "X-Request-ID": "req_demo",
-      "If-Match": "\"1\"",
+      "Origin": "https://shop.example.invalid",
       "Content-Type": "application/json"
     },
     "body": {
@@ -1510,7 +1508,6 @@
     "headers": {
       "X-Request-ID": "req_demo",
       "Idempotency-Key": "op_demo_1",
-      "If-Match": "\"1\"",
       "Content-Type": "application/json",
       "Cookie": "faqbot_session=fixture-cabinet",
       "X-CSRF-Token": "fixture-csrf",
@@ -1529,7 +1526,6 @@
     "path": "/api/v1/support/tickets",
     "headers": {
       "X-Request-ID": "req_demo",
-      "If-Match": "\"1\"",
       "Content-Type": "application/json",
       "Cookie": "faqbot_session=fixture-cabinet",
       "X-CSRF-Token": "fixture-csrf",
@@ -1549,7 +1545,6 @@
     "headers": {
       "X-Request-ID": "req_demo",
       "Idempotency-Key": "op_demo_1",
-      "If-Match": "\"1\"",
       "Content-Type": "application/json",
       "Cookie": "faqbot_session=fixture-cabinet",
       "X-CSRF-Token": "fixture-csrf",
@@ -1569,9 +1564,7 @@
     "path": "/api/v1/support/tickets",
     "headers": {
       "X-Request-ID": "req_demo",
-      "Idempotency-Key": "op_demo_1",
-      "If-Match": "\"1\"",
-      "Content-Type": "application/json"
+      "Cookie": "faqbot_session=fixture-cabinet"
     },
     "body": null,
     "valid": true
@@ -1582,9 +1575,7 @@
     "path": "/api/v1/support/tickets?limit=101",
     "headers": {
       "X-Request-ID": "req_demo",
-      "Idempotency-Key": "op_demo_1",
-      "If-Match": "\"1\"",
-      "Content-Type": "application/json"
+      "Cookie": "faqbot_session=fixture-cabinet"
     },
     "body": null,
     "valid": false
@@ -1592,12 +1583,10 @@
   {
     "name": "getSupportTicket.valid",
     "method": "GET",
-    "path": "/api/v1/support/tickets/ticket_a1",
+    "path": "/api/v1/support/tickets/00000000-0000-4000-8000-000000000250",
     "headers": {
       "X-Request-ID": "req_demo",
-      "Idempotency-Key": "op_demo_1",
-      "If-Match": "\"1\"",
-      "Content-Type": "application/json"
+      "Cookie": "faqbot_session=fixture-cabinet"
     },
     "body": null,
     "valid": true
@@ -1605,11 +1594,10 @@
   {
     "name": "updateSupportTicket.valid",
     "method": "PATCH",
-    "path": "/api/v1/platform/support/tickets/ticket_a1",
+    "path": "/api/v1/platform/support/tickets/00000000-0000-4000-8000-000000000250",
     "headers": {
       "X-Request-ID": "req_demo",
       "Idempotency-Key": "op_demo_1",
-      "If-Match": "\"1\"",
       "Content-Type": "application/json",
       "Cookie": "faqbot_session=fixture-cabinet",
       "X-CSRF-Token": "fixture-csrf",
@@ -1623,10 +1611,9 @@
   {
     "name": "updateSupportTicket.missing_idempotency",
     "method": "PATCH",
-    "path": "/api/v1/platform/support/tickets/ticket_a1",
+    "path": "/api/v1/platform/support/tickets/00000000-0000-4000-8000-000000000250",
     "headers": {
       "X-Request-ID": "req_demo",
-      "If-Match": "\"1\"",
       "Content-Type": "application/json",
       "Cookie": "faqbot_session=fixture-cabinet",
       "X-CSRF-Token": "fixture-csrf",
@@ -1640,11 +1627,10 @@
   {
     "name": "updateSupportTicket.forged_account",
     "method": "PATCH",
-    "path": "/api/v1/platform/support/tickets/ticket_a1",
+    "path": "/api/v1/platform/support/tickets/00000000-0000-4000-8000-000000000250",
     "headers": {
       "X-Request-ID": "req_demo",
       "Idempotency-Key": "op_demo_1",
-      "If-Match": "\"1\"",
       "Content-Type": "application/json",
       "Cookie": "faqbot_session=fixture-cabinet",
       "X-CSRF-Token": "fixture-csrf",
@@ -1659,7 +1645,7 @@
   {
     "name": "createAttachmentIntent.valid",
     "method": "POST",
-    "path": "/api/v1/support/tickets/ticket_a1/attachments",
+    "path": "/api/v1/support/tickets/00000000-0000-4000-8000-000000000250/attachments",
     "headers": {
       "X-Request-ID": "req_demo",
       "Idempotency-Key": "op_demo_1",
@@ -1679,7 +1665,7 @@
   {
     "name": "createAttachmentIntent.missing_idempotency",
     "method": "POST",
-    "path": "/api/v1/support/tickets/ticket_a1/attachments",
+    "path": "/api/v1/support/tickets/00000000-0000-4000-8000-000000000250/attachments",
     "headers": {
       "X-Request-ID": "req_demo",
       "If-Match": "\"1\"",
@@ -1698,7 +1684,7 @@
   {
     "name": "createAttachmentIntent.forged_account",
     "method": "POST",
-    "path": "/api/v1/support/tickets/ticket_a1/attachments",
+    "path": "/api/v1/support/tickets/00000000-0000-4000-8000-000000000250/attachments",
     "headers": {
       "X-Request-ID": "req_demo",
       "Idempotency-Key": "op_demo_1",
@@ -1767,14 +1753,15 @@
     "headers": {
       "X-Request-ID": "req_demo",
       "Idempotency-Key": "op_demo_1",
-      "If-Match": "\"1\"",
-      "Content-Type": "application/json"
+      "Origin": "https://shop.example.invalid",
+      "Content-Type": "application/json",
+      "Authorization": "Bearer fixture-placeholder-not-a-credential"
     },
     "body": {
       "message_id": "msg_a1",
-      "contact": "SYNTHETIC_CONTACT",
+      "contact": "visitor@example.invalid",
       "consent": true,
-      "consent_version": "draft-v1"
+      "consent_version": "v1"
     },
     "valid": true
   },
@@ -1784,14 +1771,14 @@
     "path": "/api/v1/widget/conversations/conv_a1/contact-requests",
     "headers": {
       "X-Request-ID": "req_demo",
-      "If-Match": "\"1\"",
-      "Content-Type": "application/json"
+      "Content-Type": "application/json",
+      "Authorization": "Bearer fixture-placeholder-not-a-credential"
     },
     "body": {
       "message_id": "msg_a1",
-      "contact": "SYNTHETIC_CONTACT",
+      "contact": "visitor@example.invalid",
       "consent": true,
-      "consent_version": "draft-v1"
+      "consent_version": "v1"
     },
     "valid": false
   },
@@ -1802,17 +1789,197 @@
     "headers": {
       "X-Request-ID": "req_demo",
       "Idempotency-Key": "op_demo_1",
-      "If-Match": "\"1\"",
-      "Content-Type": "application/json"
+      "Content-Type": "application/json",
+      "Authorization": "Bearer fixture-placeholder-not-a-credential"
     },
     "body": {
       "message_id": "msg_a1",
-      "contact": "SYNTHETIC_CONTACT",
+      "contact": "visitor@example.invalid",
       "consent": true,
-      "consent_version": "draft-v1",
+      "consent_version": "v1",
       "account_id": "account_b"
     },
     "valid": false
+  },
+  {
+    "name": "createContactRequest.refused",
+    "method": "POST",
+    "path": "/api/v1/widget/conversations/conv_a1/contact-requests",
+    "headers": {
+      "X-Request-ID": "req_demo",
+      "Idempotency-Key": "op_demo_1",
+      "Content-Type": "application/json",
+      "Authorization": "Bearer fixture-placeholder-not-a-credential"
+    },
+    "body": {
+      "message_id": "msg_a1",
+      "contact": "visitor@example.invalid",
+      "consent": false,
+      "consent_version": "v1"
+    },
+    "valid": false
+  },
+  {
+    "name": "createContactRequest.missing_consent",
+    "method": "POST",
+    "path": "/api/v1/widget/conversations/conv_a1/contact-requests",
+    "headers": {
+      "X-Request-ID": "req_demo",
+      "Idempotency-Key": "op_demo_1",
+      "Content-Type": "application/json",
+      "Authorization": "Bearer fixture-placeholder-not-a-credential"
+    },
+    "body": {
+      "message_id": "msg_a1",
+      "contact": "visitor@example.invalid",
+      "consent_version": "v1"
+    },
+    "valid": false
+  },
+  {
+    "name": "createContactRequest.stale_consent_version",
+    "method": "POST",
+    "path": "/api/v1/widget/conversations/conv_a1/contact-requests",
+    "headers": {
+      "X-Request-ID": "req_demo",
+      "Idempotency-Key": "op_demo_1",
+      "Content-Type": "application/json",
+      "Authorization": "Bearer fixture-placeholder-not-a-credential"
+    },
+    "body": {
+      "message_id": "msg_a1",
+      "contact": "visitor@example.invalid",
+      "consent": true,
+      "consent_version": "draft-v1"
+    },
+    "valid": true
+  },
+  {
+    "name": "createContactRequest.non_email",
+    "method": "POST",
+    "path": "/api/v1/widget/conversations/conv_a1/contact-requests",
+    "headers": {
+      "X-Request-ID": "req_demo",
+      "Idempotency-Key": "op_demo_1",
+      "Content-Type": "application/json",
+      "Authorization": "Bearer fixture-placeholder-not-a-credential"
+    },
+    "body": {
+      "message_id": "msg_a1",
+      "contact": "visitor@@example.invalid",
+      "consent": true,
+      "consent_version": "v1"
+    },
+    "valid": false
+  },
+  {
+    "name": "createContactRequest.with_name",
+    "method": "POST",
+    "path": "/api/v1/widget/conversations/conv_a1/contact-requests",
+    "headers": {
+      "X-Request-ID": "req_demo",
+      "Idempotency-Key": "op_demo_1",
+      "Content-Type": "application/json",
+      "Authorization": "Bearer fixture-placeholder-not-a-credential"
+    },
+    "body": {
+      "message_id": "msg_a1",
+      "contact": "visitor@example.invalid",
+      "consent": true,
+      "consent_version": "v1",
+      "name": "Посетитель"
+    },
+    "valid": false
+  },
+  {
+    "name": "createContactRequest.sibling_agent",
+    "method": "POST",
+    "path": "/api/v1/widget/conversations/conv_a1/contact-requests",
+    "headers": {
+      "X-Request-ID": "req_demo",
+      "Idempotency-Key": "op_demo_1",
+      "Content-Type": "application/json",
+      "Authorization": "Bearer fixture-widget-a2"
+    },
+    "body": {
+      "message_id": "msg_a1",
+      "contact": "visitor@example.invalid",
+      "consent": true,
+      "consent_version": "v1"
+    },
+    "valid": true
+  },
+  {
+    "name": "createContactRequest.replay",
+    "method": "POST",
+    "path": "/api/v1/widget/conversations/conv_a1/contact-requests",
+    "headers": {
+      "X-Request-ID": "req_demo",
+      "Idempotency-Key": "op_demo_1",
+      "Content-Type": "application/json",
+      "Authorization": "Bearer fixture-placeholder-not-a-credential"
+    },
+    "body": {
+      "message_id": "msg_a1",
+      "contact": "visitor@example.invalid",
+      "consent": true,
+      "consent_version": "v1"
+    },
+    "valid": true
+  },
+  {
+    "name": "createContactRequest.changed_payload",
+    "method": "POST",
+    "path": "/api/v1/widget/conversations/conv_a1/contact-requests",
+    "headers": {
+      "X-Request-ID": "req_demo",
+      "Idempotency-Key": "op_demo_1",
+      "Content-Type": "application/json",
+      "Authorization": "Bearer fixture-placeholder-not-a-credential"
+    },
+    "body": {
+      "message_id": "msg_a1",
+      "contact": "other@example.invalid",
+      "consent": true,
+      "consent_version": "v1"
+    },
+    "valid": true
+  },
+  {
+    "name": "createContactRequest.duplicate_message",
+    "method": "POST",
+    "path": "/api/v1/widget/conversations/conv_a1/contact-requests",
+    "headers": {
+      "X-Request-ID": "req_demo",
+      "Idempotency-Key": "op_demo_2",
+      "Content-Type": "application/json",
+      "Authorization": "Bearer fixture-placeholder-not-a-credential"
+    },
+    "body": {
+      "message_id": "msg_a1",
+      "contact": "visitor@example.invalid",
+      "consent": true,
+      "consent_version": "v1"
+    },
+    "valid": true
+  },
+  {
+    "name": "createContactRequest.rate_limited",
+    "method": "POST",
+    "path": "/api/v1/widget/conversations/conv_a1/contact-requests",
+    "headers": {
+      "X-Request-ID": "req_demo",
+      "Idempotency-Key": "op_contact_6",
+      "Content-Type": "application/json",
+      "Authorization": "Bearer fixture-placeholder-not-a-credential"
+    },
+    "body": {
+      "message_id": "msg_a1",
+      "contact": "visitor@example.invalid",
+      "consent": true,
+      "consent_version": "v1"
+    },
+    "valid": true
   },
   {
     "name": "listContactRequests.valid",
@@ -1820,9 +1987,7 @@
     "path": "/api/v1/contact-requests",
     "headers": {
       "X-Request-ID": "req_demo",
-      "Idempotency-Key": "op_demo_1",
-      "If-Match": "\"1\"",
-      "Content-Type": "application/json"
+      "Cookie": "faqbot_session=fixture-account-a"
     },
     "body": null,
     "valid": true
@@ -1833,9 +1998,7 @@
     "path": "/api/v1/contact-requests?limit=101",
     "headers": {
       "X-Request-ID": "req_demo",
-      "Idempotency-Key": "op_demo_1",
-      "If-Match": "\"1\"",
-      "Content-Type": "application/json"
+      "Cookie": "faqbot_session=fixture-account-a"
     },
     "body": null,
     "valid": false
@@ -1843,12 +2006,21 @@
   {
     "name": "getContactRequest.valid",
     "method": "GET",
-    "path": "/api/v1/contact-requests/lead_a1",
+    "path": "/api/v1/contact-requests/00000000-0000-4000-8000-000000000501",
     "headers": {
       "X-Request-ID": "req_demo",
-      "Idempotency-Key": "op_demo_1",
-      "If-Match": "\"1\"",
-      "Content-Type": "application/json"
+      "Cookie": "faqbot_session=fixture-account-a"
+    },
+    "body": null,
+    "valid": true
+  },
+  {
+    "name": "getContactRequest.foreign_account",
+    "method": "GET",
+    "path": "/api/v1/contact-requests/00000000-0000-4000-8000-000000000501",
+    "headers": {
+      "X-Request-ID": "req_demo",
+      "Cookie": "faqbot_session=fixture-account-b"
     },
     "body": null,
     "valid": true
@@ -1856,11 +2028,10 @@
   {
     "name": "updateContactRequest.valid",
     "method": "PATCH",
-    "path": "/api/v1/contact-requests/lead_a1",
+    "path": "/api/v1/contact-requests/00000000-0000-4000-8000-000000000501",
     "headers": {
       "X-Request-ID": "req_demo",
       "Idempotency-Key": "op_demo_1",
-      "If-Match": "\"1\"",
       "Content-Type": "application/json",
       "Cookie": "faqbot_session=fixture-cabinet",
       "X-CSRF-Token": "fixture-csrf",
@@ -1874,10 +2045,9 @@
   {
     "name": "updateContactRequest.missing_idempotency",
     "method": "PATCH",
-    "path": "/api/v1/contact-requests/lead_a1",
+    "path": "/api/v1/contact-requests/00000000-0000-4000-8000-000000000501",
     "headers": {
       "X-Request-ID": "req_demo",
-      "If-Match": "\"1\"",
       "Content-Type": "application/json",
       "Cookie": "faqbot_session=fixture-cabinet",
       "X-CSRF-Token": "fixture-csrf",
@@ -1891,11 +2061,10 @@
   {
     "name": "updateContactRequest.forged_account",
     "method": "PATCH",
-    "path": "/api/v1/contact-requests/lead_a1",
+    "path": "/api/v1/contact-requests/00000000-0000-4000-8000-000000000501",
     "headers": {
       "X-Request-ID": "req_demo",
       "Idempotency-Key": "op_demo_1",
-      "If-Match": "\"1\"",
       "Content-Type": "application/json",
       "Cookie": "faqbot_session=fixture-cabinet",
       "X-CSRF-Token": "fixture-csrf",
@@ -1908,14 +2077,62 @@
     "valid": false
   },
   {
+    "name": "updateContactRequest.replay",
+    "method": "PATCH",
+    "path": "/api/v1/contact-requests/00000000-0000-4000-8000-000000000501",
+    "headers": {
+      "X-Request-ID": "req_demo",
+      "Idempotency-Key": "op_demo_1",
+      "Content-Type": "application/json",
+      "Cookie": "faqbot_session=fixture-cabinet",
+      "X-CSRF-Token": "fixture-csrf",
+      "Origin": "https://cabinet.example.invalid"
+    },
+    "body": {
+      "status": "in_progress"
+    },
+    "valid": true
+  },
+  {
+    "name": "updateContactRequest.changed_payload",
+    "method": "PATCH",
+    "path": "/api/v1/contact-requests/00000000-0000-4000-8000-000000000501",
+    "headers": {
+      "X-Request-ID": "req_demo",
+      "Idempotency-Key": "op_demo_1",
+      "Content-Type": "application/json",
+      "Cookie": "faqbot_session=fixture-cabinet",
+      "X-CSRF-Token": "fixture-csrf",
+      "Origin": "https://cabinet.example.invalid"
+    },
+    "body": {
+      "status": "closed"
+    },
+    "valid": true
+  },
+  {
+    "name": "updateContactRequest.foreign_account",
+    "method": "PATCH",
+    "path": "/api/v1/contact-requests/00000000-0000-4000-8000-000000000501",
+    "headers": {
+      "X-Request-ID": "req_demo",
+      "Idempotency-Key": "op_demo_1",
+      "Content-Type": "application/json",
+      "Cookie": "faqbot_session=fixture-account-b",
+      "X-CSRF-Token": "fixture-csrf",
+      "Origin": "https://cabinet.example.invalid"
+    },
+    "body": {
+      "status": "in_progress"
+    },
+    "valid": true
+  },
+  {
     "name": "listAuditEvents.valid",
     "method": "GET",
     "path": "/api/v1/audit-events",
     "headers": {
-      "X-Request-ID": "req_demo",
-      "Idempotency-Key": "op_demo_1",
-      "If-Match": "\"1\"",
-      "Content-Type": "application/json"
+      "X-Request-ID": "req_demo"
     },
     "body": null,
     "valid": true
@@ -1925,10 +2142,7 @@
     "method": "GET",
     "path": "/api/v1/audit-events?limit=101",
     "headers": {
-      "X-Request-ID": "req_demo",
-      "Idempotency-Key": "op_demo_1",
-      "If-Match": "\"1\"",
-      "Content-Type": "application/json"
+      "X-Request-ID": "req_demo"
     },
     "body": null,
     "valid": false
@@ -1936,15 +2150,62 @@
   {
     "name": "getAuditEvent.valid",
     "method": "GET",
-    "path": "/api/v1/audit-events/audit_a1",
+    "path": "/api/v1/audit-events/00000000-0000-4000-8000-000000000431",
     "headers": {
-      "X-Request-ID": "req_demo",
-      "Idempotency-Key": "op_demo_1",
-      "If-Match": "\"1\"",
-      "Content-Type": "application/json"
+      "X-Request-ID": "req_demo"
     },
     "body": null,
     "valid": true
+  },
+  {
+    "name": "listAuditEvents.unknown_filter",
+    "method": "GET",
+    "path": "/api/v1/audit-events?account_id=00000000-0000-4000-8000-000000000431",
+    "headers": {
+      "X-Request-ID": "req_demo"
+    },
+    "body": null,
+    "valid": false
+  },
+  {
+    "name": "listAuditEvents.combined_filters",
+    "method": "GET",
+    "path": "/api/v1/audit-events?from=2026-12-02T10:00:00Z&to=2026-12-02T11:00:00Z&actor=go-api&action=agent.created&outcome=success&entity=00000000-0000-4000-8000-000000000431",
+    "headers": {
+      "X-Request-ID": "req_demo"
+    },
+    "body": null,
+    "valid": true
+  },
+  {
+    "name": "listAuditEvents.invalid_timestamp",
+    "method": "GET",
+    "path": "/api/v1/audit-events?from=2026-12-02T10:00:00.1234567Z",
+    "headers": {
+      "X-Request-ID": "req_demo"
+    },
+    "body": null,
+    "valid": false
+  },
+  {
+    "name": "listAuditEvents.invalid_action",
+    "method": "GET",
+    "path": "/api/v1/audit-events?action=agent.created%27",
+    "headers": {
+      "X-Request-ID": "req_demo"
+    },
+    "body": null,
+    "valid": false
+  },
+  {
+    "name": "getAuditEvent.unknown_parameter",
+    "method": "GET",
+    "path": "/api/v1/audit-events/00000000-0000-4000-8000-000000000431?limit=1",
+    "headers": {
+      "X-Request-ID": "req_demo"
+    },
+    "body": null,
+    "valid": false
   },
   {
     "name": "createPartnerSession.valid",

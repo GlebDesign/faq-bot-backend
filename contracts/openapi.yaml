@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: FAQ Bot — кабинет и виджет
   version: 1.0.0-draft.4
-  description: 'BE-002. Canonical REST DTO. Draft: BE-001 использует Go session cookie и CSRF; кабинетная identity проверяется через локальную membership. BE-055 signature и BE-058 consent требуют отдельных решений. account_id = tenant_id, project = agent. Без checkout, SMTP и публичного Python/LLM. Проектируемый Go API должен проверять scope и audit write-in-tx. Числовые revisions int64. Лимиты проектируемых операций — предложения BE-002 для review; Auth фиксирует фактические byte limits.'
+  description: 'BE-002. Canonical REST DTO. Draft: BE-001 использует Go session cookie и CSRF; кабинетная identity проверяется через локальную membership. BE-055 signature требует отдельного решения. Политика контактных заявок зафиксирована в BE-058. account_id = tenant_id, project = agent. Без checkout, SMTP и публичного Python/LLM. Проектируемый Go API должен проверять scope и audit write-in-tx. Числовые revisions int64. Лимиты проектируемых операций — предложения BE-002 для review; Auth фиксирует фактические byte limits.'
 servers:
   - url: https://api.example.invalid
 paths:
@@ -561,11 +561,12 @@ paths:
   "/api/v1/agents/{id}/widget-settings":
     get:
       operationId: getWidgetSettings
-      x-implementation-status: planned
+      x-implementation-status: implemented
+      x-reject-unknown-query-parameters: true
       summary: Draft оформления
       tags:
         - owner_or_admin
-      description: Scope определяется проверенной identity. account_id/tenant_id из payload не принимаются; чужой ресурс возвращает 404.
+      description: Черновик доступен owner/admin из проверенной cookie-сессии. Используется UUID агента. Чужой или удалённый агент возвращает 404. Cross-site запрос запрещён. Коды API для 400 и 401 — invalid_request и unauthorized.
       security:
         - CabinetIdentity: []
       x-permission: owner_or_admin
@@ -576,10 +577,26 @@ paths:
           required: true
           schema:
             type: string
-            minLength: 1
-            maxLength: 80
-            pattern: "^[A-Za-z0-9_-]+$"
+            minLength: 36
+            maxLength: 36
+            pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
       responses:
+        '405':
+          description: Метод не поддерживается. Разрешённые методы указаны в Allow.
+          headers:
+            Allow:
+              required: true
+              schema: {type: string, enum: ['GET, PATCH']}
+            X-Request-ID:
+              required: true
+              schema: {type: string}
+            Cache-Control:
+              required: true
+              schema: {type: string, enum: [no-store]}
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
         '200':
           "$ref": "#/components/responses/WidgetSettingsVersioned"
         '400':
@@ -590,17 +607,17 @@ paths:
           "$ref": "#/components/responses/403"
         '404':
           "$ref": "#/components/responses/404"
-        '429':
-          "$ref": "#/components/responses/429"
         '500':
           "$ref": "#/components/responses/500"
     patch:
       operationId: updateWidgetSettings
-      x-implementation-status: planned
+      x-maxBodyBytes: 16384
+      x-implementation-status: implemented
+      x-reject-unknown-query-parameters: true
       summary: Заменить whitelist настроек draft
       tags:
         - owner_or_admin
-      description: Scope определяется проверенной identity. account_id/tenant_id из payload не принимаются; чужой ресурс возвращает 404.
+      description: Owner/admin полностью заменяет черновик по UUID агента. Нужны по одному Origin, CSRF, If-Match и Idempotency-Key. При совпадении данных ревизия сохраняется. Точный повтор ключа возвращает сохранённый результат. Коды API для 400, 401 и 409 — invalid_request, unauthorized и idempotency_conflict.
       security:
         - CabinetIdentity: []
       x-permission: owner_or_admin
@@ -610,15 +627,31 @@ paths:
           name: id
           required: true
           schema:
-            maxLength: 80
-            minLength: 1
-            pattern: ^[A-Za-z0-9_-]+$
+            maxLength: 36
+            minLength: 36
+            pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             type: string
         - $ref: '#/components/parameters/IdempotencyKey'
         - $ref: '#/components/parameters/IfMatch'
         - $ref: '#/components/parameters/CSRFToken'
         - $ref: '#/components/parameters/AuthOrigin'
       responses:
+        '405':
+          description: Метод не поддерживается. Разрешённые методы указаны в Allow.
+          headers:
+            Allow:
+              required: true
+              schema: {type: string, enum: ['GET, PATCH']}
+            X-Request-ID:
+              required: true
+              schema: {type: string}
+            Cache-Control:
+              required: true
+              schema: {type: string, enum: [no-store]}
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
         '200':
           "$ref": "#/components/responses/WidgetSettingsVersioned"
         '400':
@@ -629,16 +662,10 @@ paths:
           "$ref": "#/components/responses/403"
         '404':
           "$ref": "#/components/responses/404"
-        '429':
-          "$ref": "#/components/responses/429"
         '500':
           "$ref": "#/components/responses/500"
         '409':
           "$ref": "#/components/responses/409"
-        '422':
-          "$ref": "#/components/responses/422"
-        '503':
-          "$ref": "#/components/responses/503"
         '412':
           "$ref": "#/components/responses/412"
       requestBody:
@@ -669,11 +696,12 @@ paths:
   "/api/v1/agents/{id}/widget-settings/reset":
     post:
       operationId: resetWidgetSettings
-      x-implementation-status: planned
+      x-implementation-status: implemented
+      x-reject-unknown-query-parameters: true
       summary: Сбросить draft на defaults
       tags:
         - owner_or_admin
-      description: Scope определяется проверенной identity. account_id/tenant_id из payload не принимаются; чужой ресурс возвращает 404.
+      description: Owner/admin сбрасывает только черновик по UUID агента. Тело запроса должно быть пустым. Нужны по одному Origin, CSRF, If-Match и Idempotency-Key. Снимок публикации сохраняется. Коды API для 400, 401 и 409 — invalid_request, unauthorized и idempotency_conflict.
       security:
         - CabinetIdentity: []
       x-permission: owner_or_admin
@@ -683,15 +711,31 @@ paths:
           name: id
           required: true
           schema:
-            maxLength: 80
-            minLength: 1
-            pattern: ^[A-Za-z0-9_-]+$
+            maxLength: 36
+            minLength: 36
+            pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             type: string
         - $ref: '#/components/parameters/IdempotencyKey'
         - $ref: '#/components/parameters/IfMatch'
         - $ref: '#/components/parameters/CSRFToken'
         - $ref: '#/components/parameters/AuthOrigin'
       responses:
+        '405':
+          description: Метод не поддерживается. Разрешённые методы указаны в Allow.
+          headers:
+            Allow:
+              required: true
+              schema: {type: string, enum: ['POST']}
+            X-Request-ID:
+              required: true
+              schema: {type: string}
+            Cache-Control:
+              required: true
+              schema: {type: string, enum: [no-store]}
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
         '200':
           "$ref": "#/components/responses/WidgetSettingsVersioned"
         '400':
@@ -702,16 +746,10 @@ paths:
           "$ref": "#/components/responses/403"
         '404':
           "$ref": "#/components/responses/404"
-        '429':
-          "$ref": "#/components/responses/429"
         '500':
           "$ref": "#/components/responses/500"
         '409':
           "$ref": "#/components/responses/409"
-        '422':
-          "$ref": "#/components/responses/422"
-        '503':
-          "$ref": "#/components/responses/503"
         '412':
           "$ref": "#/components/responses/412"
   "/api/v1/agents/{id}/assets":
@@ -1556,36 +1594,36 @@ paths:
   "/api/v1/widget/sessions":
     post:
       operationId: createWidgetSession
-      x-implementation-status: planned
+      x-implementation-status: implemented
       summary: Сессия опубликованного виджета
       tags:
         - public
-      description: 'Первичная анонимная выдача visitor session не участвует в обычном бизнес-replay: до выдачи нет доверенного visitor actor. Bearer token response не сохраняется и не возвращается другому запросу по Idempotency-Key. Проверяются опубликованный агент и допустимый origin; signature policy партнёра отдельно требует BE-055.'
+      description: >-
+        Требуется точный Origin из списка источников для этого агента.
+        Ответ содержит опубликованные настройки, согласие и bearer-токен на 30 минут.
+        Каждый успешный запрос создаёт новый диалог и сессию. Idempotency-Key не влияет на выдачу.
+        Браузерный CORS preflight поддерживается для разрешённых источников.
       security: []
       x-permission: public
       parameters:
         - $ref: '#/components/parameters/RequestID'
+        - name: Origin
+          in: header
+          required: true
+          schema:
+            type: string
+            maxLength: 255
       responses:
         '201':
           "$ref": "#/components/responses/WidgetSession"
         '400':
           "$ref": "#/components/responses/400"
-        '401':
-          "$ref": "#/components/responses/401"
         '403':
           "$ref": "#/components/responses/403"
         '404':
           "$ref": "#/components/responses/404"
-        '429':
-          "$ref": "#/components/responses/429"
         '500':
           "$ref": "#/components/responses/500"
-        '409':
-          "$ref": "#/components/responses/409"
-        '422':
-          "$ref": "#/components/responses/422"
-        '503':
-          "$ref": "#/components/responses/503"
       requestBody:
         required: true
         content:
@@ -2015,11 +2053,17 @@ paths:
   "/api/v1/support/tickets":
     post:
       operationId: createSupportTicket
-      x-implementation-status: planned
+      x-implementation-status: implemented
+      x-reject-unknown-query-parameters: true
+      x-maxBodyBytes: 1048576
       summary: Написать платформе
       tags:
         - member
-      description: Scope определяется проверенной identity. account_id/tenant_id из payload не принимаются; чужой ресурс возвращает 404.
+      description: >
+        Компания и пользователь определяются по cookie-сессии. Передайте agent_id со значением null
+        или ID неудалённого агента своей компании. Повтор с тем же ключом и данными возвращает
+        исходный ответ 201, другие данные дают 409 idempotency_conflict.
+        Query-параметры, JSON-строки с NUL и тело больше 1048576 байт дают 400.
       security:
         - CabinetIdentity: []
       x-permission: member
@@ -2039,16 +2083,12 @@ paths:
           "$ref": "#/components/responses/403"
         '404':
           "$ref": "#/components/responses/404"
-        '429':
-          "$ref": "#/components/responses/429"
-        '500':
-          "$ref": "#/components/responses/500"
+        '405':
+          "$ref": "#/components/responses/SupportMethodNotAllowed"
         '409':
           "$ref": "#/components/responses/409"
-        '422':
-          "$ref": "#/components/responses/422"
-        '503':
-          "$ref": "#/components/responses/503"
+        '500':
+          "$ref": "#/components/responses/500"
       requestBody:
         required: true
         content:
@@ -2061,11 +2101,15 @@ paths:
               description: Не удаётся загрузить документ
     get:
       operationId: listSupportTickets
-      x-implementation-status: planned
+      x-implementation-status: implemented
+      x-reject-unknown-query-parameters: true
       summary: Поддержка платформы
       tags:
         - member
-      description: Scope определяется проверенной identity. account_id/tenant_id из payload не принимаются; чужой ресурс возвращает 404.
+      description: >
+        Список обращений компании из cookie-сессии. Сортировка по created_at и ID от новых к старым.
+        Допустимы limit (1–100, по умолчанию 20) и cursor (до 512 символов) без повторов и пустых
+        значений. Курсор другой компании или некорректные параметры дают 400.
       security:
         - CabinetIdentity: []
       x-permission: member
@@ -2082,20 +2126,21 @@ paths:
           "$ref": "#/components/responses/401"
         '403':
           "$ref": "#/components/responses/403"
-        '404':
-          "$ref": "#/components/responses/404"
-        '429':
-          "$ref": "#/components/responses/429"
+        '405':
+          "$ref": "#/components/responses/SupportMethodNotAllowed"
         '500':
           "$ref": "#/components/responses/500"
   "/api/v1/support/tickets/{id}":
     get:
       operationId: getSupportTicket
-      x-implementation-status: planned
+      x-implementation-status: implemented
+      x-reject-unknown-query-parameters: true
       summary: Тикет поддержки
       tags:
         - member
-      description: Scope определяется проверенной identity. account_id/tenant_id из payload не принимаются; чужой ресурс возвращает 404.
+      description: >
+        Текущее состояние и история обращения компании из cookie-сессии. Чужой или неизвестный
+        ID даёт 404. Query-параметры дают 400.
       security:
         - CabinetIdentity: []
       x-permission: member
@@ -2120,18 +2165,26 @@ paths:
           "$ref": "#/components/responses/403"
         '404':
           "$ref": "#/components/responses/404"
-        '429':
-          "$ref": "#/components/responses/429"
+        '405':
+          "$ref": "#/components/responses/SupportMethodNotAllowed"
         '500':
           "$ref": "#/components/responses/500"
   "/api/v1/platform/support/tickets/{id}":
     patch:
       operationId: updateSupportTicket
-      x-implementation-status: planned
+      x-implementation-status: implemented
+      x-reject-unknown-query-parameters: true
+      x-maxBodyBytes: 1048576
       summary: Статус поддержки
       tags:
         - platform_support_assigned
-      description: Только назначенная platform-support роль; проверка допустимого перехода и audit. open → in_progress → resolved → closed; resolved → in_progress при повторном открытии. client_hosted — категория, не автоматическая установка.
+      description: >
+        Полномочие оператора поддержки и членство в компании сессии проверяются до поиска и повтора.
+        Допустимы open → in_progress → resolved → closed и resolved → in_progress.
+        Ключ действует для компании и пользователя из cookie-сессии, операции и ID обращения.
+        Повтор с тем же статусом возвращает исходную историю. Другой статус с тем же ключом
+        даёт 409 idempotency_conflict, недопустимый переход даёт 409 conflict.
+        Query-параметры и тело больше 1048576 байт дают 400.
       security:
         - CabinetIdentity: []
       x-permission: platform_support_assigned
@@ -2150,7 +2203,7 @@ paths:
         - $ref: '#/components/parameters/AuthOrigin'
       responses:
         '200':
-          "$ref": "#/components/responses/SupportTicket"
+          "$ref": "#/components/responses/SupportTicketUpdated"
         '400':
           "$ref": "#/components/responses/400"
         '401':
@@ -2159,16 +2212,12 @@ paths:
           "$ref": "#/components/responses/403"
         '404':
           "$ref": "#/components/responses/404"
-        '429':
-          "$ref": "#/components/responses/429"
-        '500':
-          "$ref": "#/components/responses/500"
+        '405':
+          "$ref": "#/components/responses/SupportMethodNotAllowed"
         '409':
           "$ref": "#/components/responses/409"
-        '422':
-          "$ref": "#/components/responses/422"
-        '503':
-          "$ref": "#/components/responses/503"
+        '500':
+          "$ref": "#/components/responses/500"
       requestBody:
         required: true
         content:
@@ -2402,11 +2451,27 @@ paths:
   "/api/v1/widget/conversations/{id}/contact-requests":
     post:
       operationId: createContactRequest
-      x-implementation-status: planned
+      x-implementation-status: implemented
       summary: Заявка посетителя компании
       tags:
         - widget
-      description: Только свой conversation/message и явное consent=true. Получатель account определяется сессией. consent_version сверяется с показанным текстом; отказ не создаёт lead, unanswered сохраняется независимо. Асинхронная заявка, не live оператор. Политика контактов/retention ожидает BE-058.
+      description: >-
+        Компания, агент и посетитель определяются проверенной сессией виджета.
+        Диалог и исходное сообщение должны принадлежать этой же сессии, иначе 404.
+        После проверки области доступа тот же Idempotency-Key с теми же данными
+        возвращает исходную квитанцию до сверки текущей версии согласия. Другие
+        данные с тем же ключом дают 409 idempotency_conflict. Для новой заявки
+        нужен только email, consent=true и активная consent_version из WidgetSession.
+        Запрос без consent=true даёт 400 invalid_request, запрос с устаревшей
+        версией согласия даёт 422 consent_required. Новый ключ для сообщения
+        с заявкой даёт 409 conflict. Отказ или закрытие формы не создаёт заявку,
+        сохраняет доступ к чату и не влияет на запись unanswered. Успех возвращает
+        201 с квитанцией received без email.
+        Просроченная или отозванная сессия даёт 401. Если браузер передал Origin, он должен совпадать с источником сессии.
+        За десять минут можно создать до пяти новых заявок на сессию виджета.
+        Превышение даёт 429. Повторы не расходуют лимит.
+        Заявка асинхронна. Приложение не отправляет письма. Email исключён из логов,
+        аналитики, аудита и данных для AI.
       security:
         - WidgetSession: []
       x-permission: widget
@@ -2439,7 +2504,7 @@ paths:
         '409':
           "$ref": "#/components/responses/409"
         '422':
-          "$ref": "#/components/responses/422"
+          "$ref": "#/components/responses/ContactConsentRequired"
         '503':
           "$ref": "#/components/responses/503"
       requestBody:
@@ -2450,17 +2515,21 @@ paths:
               "$ref": "#/components/schemas/ContactRequestCreate"
             example:
               message_id: msg_a1
-              contact: SYNTHETIC_CONTACT
+              contact: visitor@example.invalid
               consent: true
-              consent_version: draft-v1
+              consent_version: v1
   "/api/v1/contact-requests":
     get:
       operationId: listContactRequests
-      x-implementation-status: planned
+      x-implementation-status: implemented
+      x-reject-unknown-query-parameters: true
       summary: Входящие заявки компании
       tags:
         - member
-      description: Scope определяется проверенной identity. account_id/tenant_id из payload не принимаются; чужой ресурс возвращает 404.
+      description: >-
+        Список содержит заявки компании, определённой проверенной кабинетной сессией.
+        Курсор подписан и привязан к этой компании. Email исключается из ответа
+        через 30 дней с момента создания заявки.
       security:
         - CabinetIdentity: []
       x-permission: member
@@ -2479,18 +2548,20 @@ paths:
           "$ref": "#/components/responses/403"
         '404':
           "$ref": "#/components/responses/404"
-        '429':
-          "$ref": "#/components/responses/429"
         '500':
           "$ref": "#/components/responses/500"
   "/api/v1/contact-requests/{id}":
     get:
       operationId: getContactRequest
-      x-implementation-status: planned
+      x-implementation-status: implemented
+      x-reject-unknown-query-parameters: true
       summary: Контактная заявка
       tags:
         - member
-      description: Scope определяется проверенной identity. account_id/tenant_id из payload не принимаются; чужой ресурс возвращает 404.
+      description: >-
+        Члены компании читают заявки в пределах компании проверенной кабинетной сессии.
+        Идентификатор чужой заявки возвращает 404. Email исключается из ответа через
+        30 дней с момента создания заявки.
       security:
         - CabinetIdentity: []
       x-permission: member
@@ -2501,9 +2572,8 @@ paths:
           required: true
           schema:
             type: string
-            minLength: 1
-            maxLength: 80
-            pattern: "^[A-Za-z0-9_-]+$"
+            format: uuid
+            pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
       responses:
         '200':
           "$ref": "#/components/responses/ContactRequest"
@@ -2515,17 +2585,24 @@ paths:
           "$ref": "#/components/responses/403"
         '404':
           "$ref": "#/components/responses/404"
-        '429':
-          "$ref": "#/components/responses/429"
         '500':
           "$ref": "#/components/responses/500"
     patch:
       operationId: updateContactRequest
-      x-implementation-status: planned
+      x-implementation-status: implemented
+      x-reject-unknown-query-parameters: true
       summary: Обработка заявки компании
       tags:
         - owner_or_admin
-      description: 'Только свой account: new → in_progress → closed, new → closed. Контакты не включать в analytics/audit metadata/logs.'
+      description: >-
+        Владелец или администратор текущей компании может выполнить переход
+        new → in_progress, in_progress → closed или new → closed. Идентификатор
+        чужой заявки возвращает 404. Недопустимый переход с новым ключом даёт
+        409 conflict. При точном повторе ключа повторно проверяются права и
+        возвращается исходный результат операции. Другое тело с тем же ключом
+        даёт 409 idempotency_conflict. Email исключается из всех
+        ответов, включая повтор PATCH, через 30 дней с момента создания заявки.
+        Отдельная копия email для повторов не хранится.
       security:
         - CabinetIdentity: []
       x-permission: owner_or_admin
@@ -2535,9 +2612,8 @@ paths:
           name: id
           required: true
           schema:
-            maxLength: 80
-            minLength: 1
-            pattern: ^[A-Za-z0-9_-]+$
+            format: uuid
+            pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             type: string
         - $ref: '#/components/parameters/IdempotencyKey'
         - $ref: '#/components/parameters/CSRFToken'
@@ -2553,16 +2629,10 @@ paths:
           "$ref": "#/components/responses/403"
         '404':
           "$ref": "#/components/responses/404"
-        '429':
-          "$ref": "#/components/responses/429"
         '500':
           "$ref": "#/components/responses/500"
         '409':
           "$ref": "#/components/responses/409"
-        '422':
-          "$ref": "#/components/responses/422"
-        '503':
-          "$ref": "#/components/responses/503"
       requestBody:
         required: true
         content:
@@ -2574,18 +2644,70 @@ paths:
   "/api/v1/audit-events":
     get:
       operationId: listAuditEvents
-      x-implementation-status: planned
+      x-implementation-status: implemented
+      x-reject-unknown-query-parameters: true
       summary: Аудит компании
       tags:
         - owner_or_audit_read
-      description: 'Owner либо admin с audit.read; admin без audit.read: 403. Scope только подтверждённого account. Без паролей, секретов, контактов и полных чатов.'
+      description: >-
+        Доступ владельцу или администратору с audit.read по сессии своей компании.
+        Порядок recorded_at DESC, id DESC. Фильтры применяются совместно (AND).
+        Интервал по recorded_at включает from и исключает to, при обеих границах from должен быть раньше to.
+        Некорректные, пустые, повторённые или неизвестные параметры возвращают 400.
+        Отказ по роли записывает audit.access_denied в журнал компании; ошибка записи возвращает 500.
       security:
         - CabinetIdentity: []
       x-permission: owner_or_audit_read
       parameters:
         - "$ref": "#/components/parameters/RequestID"
         - "$ref": "#/components/parameters/Limit"
-        - "$ref": "#/components/parameters/Cursor"
+        - "$ref": "#/components/parameters/AuditCursor"
+        - name: from
+          in: query
+          description: Включённая нижняя граница recorded_at. RFC3339 с часовым поясом, секундами 00–59 и точностью до 6 знаков после секунды.
+          schema:
+            type: string
+            format: date-time
+            pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-5][0-9](\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$'
+          example: '2026-12-02T10:00:00Z'
+        - name: to
+          in: query
+          description: Исключённая верхняя граница recorded_at. RFC3339 с часовым поясом, секундами 00–59 и точностью до 6 знаков после секунды.
+          schema:
+            type: string
+            format: date-time
+            pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-5][0-9](\.[0-9]{1,6})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$'
+          example: '2026-12-02T11:00:00Z'
+        - name: actor
+          in: query
+          description: Точный идентификатор инициатора. UUID в нижнем регистре или имя сервиса.
+          schema:
+            type: string
+            pattern: '^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|go-api|ai-worker|auth-gateway|infra)$'
+          example: go-api
+        - name: action
+          in: query
+          description: Точный код события в формате audit_events.
+          schema:
+            type: string
+            maxLength: 120
+            pattern: '^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$'
+          example: agent.created
+        - name: outcome
+          in: query
+          description: Точный исход события.
+          schema:
+            type: string
+            enum: [success, denied, failure, pending]
+          example: success
+        - name: entity
+          in: query
+          description: Точный UUID объекта (entity_id) в нижнем регистре.
+          schema:
+            type: string
+            format: uuid
+            pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+          example: '00000000-0000-4000-8000-000000000431'
       responses:
         '200':
           "$ref": "#/components/responses/AuditPage"
@@ -2595,20 +2717,23 @@ paths:
           "$ref": "#/components/responses/401"
         '403':
           "$ref": "#/components/responses/403"
-        '404':
-          "$ref": "#/components/responses/404"
-        '429':
-          "$ref": "#/components/responses/429"
+        '405':
+          "$ref": "#/components/responses/AuditMethodNotAllowed"
         '500':
           "$ref": "#/components/responses/500"
   "/api/v1/audit-events/{id}":
     get:
       operationId: getAuditEvent
-      x-implementation-status: planned
+      x-implementation-status: implemented
+      x-reject-unknown-query-parameters: true
       summary: Событие аудита
       tags:
         - owner_or_audit_read
-      description: Scope определяется проверенной identity. account_id/tenant_id из payload не принимаются; чужой ресурс возвращает 404.
+      description: >-
+        Доступ владельцу или администратору с audit.read по сессии своей компании.
+        Чужой, отсутствующий или некорректный UUID возвращает 404.
+        Параметры запроса не поддерживаются. Отказ по роли записывает audit.access_denied
+        без ID запрошенного события; ошибка записи возвращает 500.
       security:
         - CabinetIdentity: []
       x-permission: owner_or_audit_read
@@ -2619,9 +2744,8 @@ paths:
           required: true
           schema:
             type: string
-            minLength: 1
-            maxLength: 80
-            pattern: "^[A-Za-z0-9_-]+$"
+            format: uuid
+            pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
       responses:
         '200':
           "$ref": "#/components/responses/AuditEvent"
@@ -2633,8 +2757,8 @@ paths:
           "$ref": "#/components/responses/403"
         '404':
           "$ref": "#/components/responses/404"
-        '429':
-          "$ref": "#/components/responses/429"
+        '405':
+          "$ref": "#/components/responses/AuditMethodNotAllowed"
         '500':
           "$ref": "#/components/responses/500"
   "/api/v1/partner/widget-session":
@@ -3254,6 +3378,7 @@ components:
     WidgetConfig:
       type: object
       additionalProperties: false
+      description: Текстовые поля содержат видимый текст без NUL. Интерфейс выводит их как обычный текст с экранированием.
       required:
         - schema_version
         - name
@@ -3287,7 +3412,7 @@ components:
           type: string
           minLength: 1
           maxLength: 80
-          pattern: "^[A-Za-z0-9_-]+$"
+          pattern: "^[A-Za-z0-9][A-Za-z0-9_-]*$"
           nullable: true
         greeting:
           type: string
@@ -3876,10 +4001,12 @@ components:
         widget_config:
           "$ref": "#/components/schemas/WidgetConfig"
         consent_version:
+          description: Активная версия текста согласия, которую виджет показывает до отправки заявки.
           type: string
           minLength: 1
           maxLength: 80
         consent_text:
+          description: Текст согласия с названием компании из проверенной сессии. Согласие по умолчанию выключено.
           type: string
           minLength: 1
           maxLength: 1000
@@ -3907,8 +4034,8 @@ components:
           icon_id: chat
           placeholder: Введите вопрос
           button_label: Открыть чат
-        consent_version: draft-v1
-        consent_text: 'Черновой текст: разрешаю передать контакт компании для ответа.'
+        consent_version: v1
+        consent_text: 'Я согласен(на) передать мой email компании „Компания А“, чтобы она могла связаться со мной по этому вопросу'
     MessageCreate:
       type: object
       additionalProperties: false
@@ -4770,7 +4897,7 @@ components:
         category: technical
         agent_id:
         description: Не удаётся загрузить документ
-        id: ticket_a1
+        id: 00000000-0000-4000-8000-000000000250
         status: open
         history:
           - status: open
@@ -4798,7 +4925,7 @@ components:
           - category: technical
             agent_id:
             description: Не удаётся загрузить документ
-            id: ticket_a1
+            id: 00000000-0000-4000-8000-000000000250
             status: open
             history:
               - status: open
@@ -4881,7 +5008,7 @@ components:
             - rejected
       example:
         id: attachment_a1
-        ticket_id: ticket_a1
+        ticket_id: 00000000-0000-4000-8000-000000000250
         filename: diagnostic.txt
         detected_type:
         size: 100
@@ -4902,6 +5029,8 @@ components:
           pattern: "^[A-Za-z0-9_-]+$"
         contact:
           type: string
+          format: email
+          pattern: '^[A-Za-z0-9_+%-]+(\.[A-Za-z0-9_+%-]+)*@[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$'
           minLength: 1
           maxLength: 254
         consent:
@@ -4914,9 +5043,9 @@ components:
           maxLength: 80
       example:
         message_id: msg_a1
-        contact: SYNTHETIC_CONTACT
+        contact: visitor@example.invalid
         consent: true
-        consent_version: draft-v1
+        consent_version: v1
     ContactReceipt:
       type: object
       additionalProperties: false
@@ -4926,15 +5055,14 @@ components:
       properties:
         request_id:
           type: string
-          minLength: 1
-          maxLength: 80
-          pattern: "^[A-Za-z0-9_-]+$"
+          format: uuid
+          pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
         status:
           type: string
           enum:
             - received
       example:
-        request_id: lead_a1
+        request_id: 00000000-0000-4000-8000-000000000501
         status: received
     ContactRequest:
       type: object
@@ -4944,16 +5072,14 @@ components:
         - agent_id
         - conversation_id
         - message_id
-        - contact
         - consent_version
         - status
         - created_at
       properties:
         id:
           type: string
-          minLength: 1
-          maxLength: 80
-          pattern: "^[A-Za-z0-9_-]+$"
+          format: uuid
+          pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
         agent_id:
           type: string
           minLength: 1
@@ -4970,7 +5096,10 @@ components:
           maxLength: 80
           pattern: "^[A-Za-z0-9_-]+$"
         contact:
+          description: Email посетителя. Поле отсутствует по истечении 30 дней с момента создания заявки.
           type: string
+          format: email
+          pattern: '^[A-Za-z0-9_+%-]+(\.[A-Za-z0-9_+%-]+)*@[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$'
           minLength: 1
           maxLength: 254
         consent_version:
@@ -4989,12 +5118,12 @@ components:
           maxLength: 40
           format: date-time
       example:
-        id: lead_a1
+        id: 00000000-0000-4000-8000-000000000501
         agent_id: agent_a1
         conversation_id: conv_a1
         message_id: msg_a1
-        contact: SYNTHETIC_CONTACT
-        consent_version: draft-v1
+        contact: visitor@example.invalid
+        consent_version: v1
         status: new
         created_at: '2026-10-22T12:00:00Z'
     ContactRequestPage:
@@ -5015,12 +5144,12 @@ components:
           nullable: true
       example:
         items:
-          - id: lead_a1
+          - id: 00000000-0000-4000-8000-000000000501
             agent_id: agent_a1
             conversation_id: conv_a1
             message_id: msg_a1
-            contact: SYNTHETIC_CONTACT
-            consent_version: draft-v1
+            contact: visitor@example.invalid
+            consent_version: v1
             status: new
             created_at: '2026-10-22T12:00:00Z'
         next_cursor:
@@ -5033,7 +5162,6 @@ components:
         status:
           type: string
           enum:
-            - new
             - in_progress
             - closed
       example:
@@ -5053,49 +5181,46 @@ components:
       properties:
         id:
           type: string
-          minLength: 1
-          maxLength: 80
-          pattern: "^[A-Za-z0-9_-]+$"
+          format: uuid
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
         account_id:
           type: string
-          minLength: 1
-          maxLength: 80
-          pattern: "^[A-Za-z0-9_-]+$"
+          format: uuid
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
         actor_id:
           type: string
-          minLength: 1
-          maxLength: 80
-          pattern: "^[A-Za-z0-9_-]+$"
+          nullable: true
+          pattern: '^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|go-api|ai-worker|auth-gateway|infra)$'
         action:
           type: string
-          minLength: 1
-          maxLength: 100
+          maxLength: 120
+          pattern: '^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$'
         resource_type:
           type: string
-          minLength: 1
           maxLength: 80
+          pattern: '^[a-z][a-z0-9_]*$'
         resource_id:
           type: string
-          minLength: 1
-          maxLength: 80
-          pattern: "^[A-Za-z0-9_-]+$"
+          format: uuid
+          nullable: true
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
         request_id:
           type: string
+          nullable: true
           minLength: 1
-          maxLength: 80
-          pattern: "^[A-Za-z0-9_-]+$"
+          maxLength: 128
+          pattern: '^[A-Za-z0-9][A-Za-z0-9._:/-]*$'
         created_at:
           type: string
-          minLength: 1
-          maxLength: 40
           format: date-time
+          description: Время записи события (recorded_at), UTC.
       example:
-        id: audit_a1
-        account_id: account_a
-        actor_id: user_a
+        id: 00000000-0000-4000-8000-000000000431
+        account_id: 00000000-0000-4000-8000-000000000401
+        actor_id: 00000000-0000-4000-8000-000000000411
         action: agent.created
         resource_type: agent
-        resource_id: agent_a1
+        resource_id: 00000000-0000-4000-8000-000000000421
         request_id: req_demo
         created_at: '2026-10-22T12:00:00Z'
     AuditPage:
@@ -5116,12 +5241,12 @@ components:
           nullable: true
       example:
         items:
-          - id: audit_a1
-            account_id: account_a
-            actor_id: user_a
+          - id: 00000000-0000-4000-8000-000000000431
+            account_id: 00000000-0000-4000-8000-000000000401
+            actor_id: 00000000-0000-4000-8000-000000000411
             action: agent.created
             resource_type: agent
-            resource_id: agent_a1
+            resource_id: 00000000-0000-4000-8000-000000000421
             request_id: req_demo
             created_at: '2026-10-22T12:00:00Z'
         next_cursor:
@@ -5385,6 +5510,18 @@ components:
         minLength: 1
         maxLength: 512
       description: Непрозрачный курсор компании для каталога, отсортированного по UUID. Неверный курсор возвращает 400.
+    AuditCursor:
+      name: cursor
+      in: query
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 512
+      description: >-
+        Подписанный курсор журнала текущей компании, связанный с позицией и нормализованными фильтрами.
+        Порядок параметров, эквивалентное время с другим смещением и изменение limit сохраняют курсор.
+        При смене фильтров запросите первую страницу без курсора. Чужой или неверный курсор возвращает 400.
+        Курсоры, выданные до появления фильтров, действуют для списка без фильтров.
     Cursor:
       name: cursor
       in: query
@@ -5394,6 +5531,21 @@ components:
         maxLength: 512
       description: 'Opaque cursor bound to account, resource, sort and filters. Stable order created_at DESC,id DESC. Invalid cursor: 400. No further page: next_cursor=null.'
   responses:
+    AuditMethodNotAllowed:
+      description: Метод не поддерживается. HEAD возвращает пустое тело.
+      headers:
+        Allow:
+          required: true
+          schema: {type: string, enum: [GET]}
+        X-Request-ID:
+          schema: {type: string}
+        Cache-Control:
+          required: true
+          schema: {type: string, enum: [no-store]}
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/APIError'
     ChatMethodNotAllowed:
       description: Метод не поддерживается. HEAD возвращает пустое тело.
       headers:
@@ -5415,6 +5567,21 @@ components:
         Allow:
           required: true
           schema: {type: string, enum: ["GET", "GET, POST", "GET, DELETE", "PATCH"]}
+        X-Request-ID:
+          schema: {type: string}
+        Cache-Control:
+          required: true
+          schema: {type: string, enum: [no-store]}
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/APIError'
+    SupportMethodNotAllowed:
+      description: Метод не поддерживается. HEAD возвращает пустое тело.
+      headers:
+        Allow:
+          required: true
+          schema: {type: string, enum: ["GET", "GET, POST", "PATCH"]}
         X-Request-ID:
           schema: {type: string}
         Cache-Control:
@@ -5981,6 +6148,7 @@ components:
       description: Успешно
       headers:
         X-Request-ID:
+          required: true
           description: Canonical request ID
           schema:
             type: string
@@ -5988,7 +6156,8 @@ components:
             maxLength: 80
             pattern: "^[A-Za-z0-9_-]+$"
         ETag:
-          description: Quoted current revision
+          required: true
+          description: Значение config_revision в двойных кавычках.
           schema:
             type: string
             minLength: 1
@@ -6494,8 +6663,8 @@ components:
                   icon_id: chat
                   placeholder: Введите вопрос
                   button_label: Открыть чат
-                consent_version: draft-v1
-                consent_text: 'Черновой текст: разрешаю передать контакт компании для ответа.'
+                consent_version: v1
+                consent_text: 'Я согласен(на) передать мой email компании „Компания А“, чтобы она могла связаться со мной по этому вопросу'
     ChatAnswer:
       description: Успешно
       headers:
@@ -6733,11 +6902,46 @@ components:
                 category: technical
                 agent_id:
                 description: Не удаётся загрузить документ
-                id: ticket_a1
+                id: 00000000-0000-4000-8000-000000000250
                 status: open
                 history:
                   - status: open
                     changed_at: '2026-10-22T12:00:00Z'
+                attachment_ids: []
+                created_at: '2026-10-22T12:00:00Z'
+    SupportTicketUpdated:
+      description: Успешно
+      headers:
+        X-Request-ID:
+          description: Canonical request ID
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 80
+            pattern: "^[A-Za-z0-9_-]+$"
+        Cache-Control:
+          required: true
+          schema:
+            enum:
+              - no-store
+            type: string
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/SupportTicket"
+          examples:
+            success:
+              value:
+                category: technical
+                agent_id:
+                description: Не удаётся загрузить документ
+                id: 00000000-0000-4000-8000-000000000250
+                status: in_progress
+                history:
+                  - status: open
+                    changed_at: '2026-10-22T12:00:00Z'
+                  - status: in_progress
+                    changed_at: '2026-10-22T12:05:00Z'
                 attachment_ids: []
                 created_at: '2026-10-22T12:00:00Z'
     SupportTicketPage:
@@ -6767,7 +6971,7 @@ components:
                   - category: technical
                     agent_id:
                     description: Не удаётся загрузить документ
-                    id: ticket_a1
+                    id: 00000000-0000-4000-8000-000000000250
                     status: open
                     history:
                       - status: open
@@ -6803,11 +7007,35 @@ components:
             success:
               value:
                 id: attachment_a1
-                ticket_id: ticket_a1
+                ticket_id: 00000000-0000-4000-8000-000000000250
                 filename: diagnostic.txt
                 detected_type:
                 size: 100
                 status: pending
+    ContactConsentRequired:
+      description: Требуется согласие с актуальным текстом
+      headers:
+        X-Request-ID:
+          description: Canonical request ID
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 80
+            pattern: "^[A-Za-z0-9_-]+$"
+        Cache-Control:
+          required: true
+          schema:
+            enum:
+              - no-store
+            type: string
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/APIError'
+          example:
+            code: consent_required
+            message: Требуется согласие с актуальным текстом
+            request_id: req_demo
     ContactReceipt:
       description: Успешно
       headers:
@@ -6831,7 +7059,7 @@ components:
           examples:
             success:
               value:
-                request_id: lead_a1
+                request_id: 00000000-0000-4000-8000-000000000501
                 status: received
     ContactRequestPage:
       description: Успешно
@@ -6857,12 +7085,12 @@ components:
             success:
               value:
                 items:
-                  - id: lead_a1
+                  - id: 00000000-0000-4000-8000-000000000501
                     agent_id: agent_a1
                     conversation_id: conv_a1
                     message_id: msg_a1
-                    contact: SYNTHETIC_CONTACT
-                    consent_version: draft-v1
+                    contact: visitor@example.invalid
+                    consent_version: v1
                     status: new
                     created_at: '2026-10-22T12:00:00Z'
                 next_cursor:
@@ -6893,12 +7121,12 @@ components:
           examples:
             success:
               value:
-                id: lead_a1
+                id: 00000000-0000-4000-8000-000000000501
                 agent_id: agent_a1
                 conversation_id: conv_a1
                 message_id: msg_a1
-                contact: SYNTHETIC_CONTACT
-                consent_version: draft-v1
+                contact: visitor@example.invalid
+                consent_version: v1
                 status: new
                 created_at: '2026-10-22T12:00:00Z'
     AuditPage:
@@ -6925,12 +7153,12 @@ components:
             success:
               value:
                 items:
-                  - id: audit_a1
-                    account_id: account_a
-                    actor_id: user_a
+                  - id: 00000000-0000-4000-8000-000000000431
+                    account_id: 00000000-0000-4000-8000-000000000401
+                    actor_id: 00000000-0000-4000-8000-000000000411
                     action: agent.created
                     resource_type: agent
-                    resource_id: agent_a1
+                    resource_id: 00000000-0000-4000-8000-000000000421
                     request_id: req_demo
                     created_at: '2026-10-22T12:00:00Z'
                 next_cursor:
@@ -6961,12 +7189,12 @@ components:
           examples:
             success:
               value:
-                id: audit_a1
-                account_id: account_a
-                actor_id: user_a
+                id: 00000000-0000-4000-8000-000000000431
+                account_id: 00000000-0000-4000-8000-000000000401
+                actor_id: 00000000-0000-4000-8000-000000000411
                 action: agent.created
                 resource_type: agent
-                resource_id: agent_a1
+                resource_id: 00000000-0000-4000-8000-000000000421
                 request_id: req_demo
                 created_at: '2026-10-22T12:00:00Z'
     PartnerCredentialIssued:

@@ -51,7 +51,8 @@ var auditActions = map[string]auditAction{
 	"package.request_rejected": {"package", "denied"}, "package.allocated": {"package", "success"},
 	"package.adjusted": {"package", "success"}, "package.refunded": {"package", "success"},
 	"support.ticket_created": {"support", "success"}, "support.ticket_status_changed": {"support", "success"},
-	"deployment.requested": {"deployment", "pending"}, "deployment.status_changed": {"deployment", "success"},
+	"contact_request.status_changed": {"contact_request", "success"},
+	"deployment.requested":           {"deployment", "pending"}, "deployment.status_changed": {"deployment", "success"},
 	"audit.exported": {"audit", "success"}, "audit.access_denied": {"audit", "denied"},
 	"security.rate_limit_exceeded": {"security", "denied"}, "security.suspicious_activity": {"security", "denied"},
 	"platform.config_changed": {"platform", "success"}, "platform.deploy_rolled_back": {"platform", "success"},
@@ -77,6 +78,10 @@ func (a *AuditService) WriteInTx(ctx context.Context, tx *sql.Tx, actor models.A
 	}
 	event.OccurredAt = event.OccurredAt.UTC()
 	if !oneOf(event.SourceService, "go-api", "ai-worker", "auth-gateway", "infra") || event.OccurredAt.IsZero() || event.OccurredAt.Year() < 1 || event.OccurredAt.Year() > 9999 {
+		return ErrInvalidAudit
+	}
+	if _, marked := event.Metadata["request_id_source"]; marked &&
+		(event.Action != "widget.settings_updated" || event.SourceService != "go-api" || event.RequestID != event.OperationID) {
 		return ErrInvalidAudit
 	}
 	metadata, err := auditMetadata(event.Metadata)
@@ -176,7 +181,7 @@ func validAuditMetadataField(key string, value any) bool {
 	s, isString := value.(string)
 	switch key {
 	case "old_status", "new_status":
-		return isString && oneOf(s, "pending", "processing", "ready", "failed", "deleting", "deleted", "running", "completed", "approved", "rejected", "cancelled", "active", "inactive", "published", "unpublished", "open", "closed", "in_progress", "resolved")
+		return isString && oneOf(s, "pending", "processing", "ready", "failed", "deleting", "deleted", "running", "completed", "approved", "rejected", "cancelled", "active", "inactive", "published", "unpublished", "open", "closed", "in_progress", "resolved", "new")
 	case "field_names_changed":
 		fields, ok := value.([]string)
 		if !ok || len(fields) == 0 || len(fields) > 32 {
@@ -199,6 +204,8 @@ func validAuditMetadataField(key string, value any) bool {
 		return isString && oneOf(s, "unauthenticated", "forbidden", "tenant_mismatch", "quota_exceeded", "rate_limited", "invalid_state", "invalid_credentials", "suspicious_activity")
 	case "package_id", "integration_id", "job_id", "actor_account_id":
 		return isString && auditUUID.MatchString(s)
+	case "request_id_source":
+		return isString && s == "server_operation"
 	case "idempotency_key_hash":
 		return isString && auditHash.MatchString(s)
 	default:

@@ -2,8 +2,7 @@
 
 Внутренний `service.AuditService.WriteInTx` проверяет событие и записывает его
 через `repository.Audit` в переданную `*sql.Tx`. Сервис не начинает и не завершает
-транзакцию. Схему создаёт миграция `000002_audit`. CRUD агентов и заявки на пакеты вызывают его в общей бизнес-транзакции. Подключение Auth и HTTP API
-чтения пока отсутствует. Каталог ниже задаёт допустимые коды событий.
+транзакцию. Схему создаёт миграция `000002_audit`. CRUD агентов и заявки на пакеты вызывают его в общей бизнес-транзакции. Журнал компании доступен через HTTP API. Каталог ниже задаёт допустимые коды событий.
 
 ## Контракт записи
 
@@ -82,6 +81,7 @@ READ COMMITTED возможную ошибку сериализации обра
 | `package.request_approved`, `package.allocated`, `package.adjusted`, `package.refunded` | package | success |
 | `package.request_rejected` | package | denied |
 | `support.ticket_created`, `support.ticket_status_changed` | support | success |
+| `contact_request.status_changed` | contact_request | success |
 | `deployment.requested` | deployment | pending |
 | `deployment.status_changed` | deployment | success |
 | `audit.exported` | audit | success |
@@ -104,7 +104,7 @@ READ COMMITTED возможную ошибку сериализации обра
 
 | Ключ | Тип Go | Допустимые значения |
 | --- | --- | --- |
-| `old_status`, `new_status` | string | pending, processing, ready, failed, deleting, deleted, running, completed, approved, rejected, cancelled, active, inactive, published, unpublished, open, closed, in_progress, resolved |
+| `old_status`, `new_status` | string | pending, processing, ready, failed, deleting, deleted, running, completed, approved, rejected, cancelled, active, inactive, published, unpublished, open, closed, in_progress, resolved, new |
 | `field_names_changed` | []string | 1..32 имени из списка ниже |
 | `file_size`, `document_version`, `config_version` | int64 | ≥0; float64, int и строки не принимаются |
 | `mime_type` | string | application/pdf, text/plain, text/markdown, text/csv, application/vnd.openxmlformats-officedocument.wordprocessingml.document |
@@ -112,6 +112,7 @@ READ COMMITTED возможную ошибку сериализации обра
 | `denial_code` | string | unauthenticated, forbidden, tenant_mismatch, quota_exceeded, rate_limited, invalid_state, invalid_credentials, suspicious_activity |
 | `package_id`, `integration_id`, `job_id`, `actor_account_id` | string | UUID |
 | `idempotency_key_hash` | string | SHA-256, 64 шестнадцатеричных символа в нижнем регистре |
+| `request_id_source` | string | server_operation, только для события настроек виджета с ID серверной операции |
 
 Имена изменённых полей: `name`, `website`, `description`, `status`, `role`, `audit_read`,
 `settings`, `widget_settings`, `integration_enabled`, `config`, `visibility`,
@@ -170,13 +171,65 @@ SQL и входные данные не выводятся в журналы.
 account/action/time, account/entity/time и request/time завершаются `id DESC`
 для устойчивого порядка при одинаковом времени.
 
-Прикладной роли нужны `INSERT, SELECT` на audit_events: SELECT используется для
-сравнения повтора. Запись остаётся только добавлением; UPDATE/DELETE/TRUNCATE и
-владение таблицей запрещены. Роль доверенная и технически может читать журнал;
-это не реализует tenant RBAC. API чтения/экспорта и его проверок прав пока нет.
+Прикладной роли нужны `INSERT, SELECT` на audit_events. SELECT используется для
+сравнения повтора и API чтения. Получение записей ограничено компанией из сессии.
+UPDATE/DELETE/TRUNCATE и владение таблицей запрещены.
 Выдача и проверка grants — в [MIGRATIONS.md](MIGRATIONS.md#права-api-после-миграции).
 Администратор БД может менять таблицы; абсолютная неизменяемость не заявляется.
 Retention, архивирование и политика удаления персональных данных не назначены.
+
+## Чтение журнала компании
+
+`GET /api/v1/audit-events` возвращает страницу `items` и `next_cursor`.
+Порядок записей — `recorded_at DESC, id DESC`. Пустая страница содержит
+`items: []`. Последняя страница содержит `next_cursor: null`.
+
+| Параметр | Допустимые значения |
+| --- | --- |
+| `limit` | Целое число от 1 до 100, по умолчанию 20 |
+| `from`, `to` | Нижняя включённая и верхняя исключённая границы `recorded_at`. Каждая граница необязательна. Формат RFC3339 с часовым поясом, секундами 00–59 и точностью до 6 знаков после секунды. При обеих границах `from < to` |
+| `actor` | Точный `actor_id`: UUID в нижнем регистре, `go-api`, `ai-worker`, `auth-gateway` или `infra` |
+| `action` | Точный код в формате `audit_events`, например `agent.created`. Две части, разделённые точкой, начинаются со строчной латинской буквы и могут содержать строчные латинские буквы, цифры и подчёркивания. Максимум 120 символов |
+| `outcome` | `success`, `denied`, `failure` или `pending` |
+| `entity` | Точный `entity_id`, UUID в нижнем регистре |
+| `cursor` | Значение `next_cursor` предыдущей страницы с теми же фильтрами |
+
+Фильтры объединяются через AND. Например, запрос за час с фильтрами по
+действию и исходу:
+
+```http
+GET /api/v1/audit-events?from=2026-12-02T10:00:00Z&to=2026-12-02T11:00:00Z&action=agent.created&outcome=success
+```
+
+Положительное смещение в URL кодируется через `%2B`, например
+`from=2026-12-02T11:00:00%2B01:00`.
+
+Для следующей страницы передайте те же фильтры и добавьте `cursor`. Подпись
+с ключом `AGENT_CURSOR_KEY` связывает компанию, позицию и SHA-256 фильтров.
+Границы времени приводятся к UTC. Порядок параметров, эквивалентное время с
+другим смещением и изменение `limit` сохраняют курсор. При смене фильтров
+запросите первую страницу без курсора. Курсоры, выданные до появления
+фильтров, действуют для списка без фильтров.
+
+Пустые, повторённые, неизвестные и недопустимые параметры возвращают 400.
+Тот же статус возвращается для чужого, повреждённого или выданного для
+других фильтров курсора.
+
+`GET /api/v1/audit-events/{id}` принимает UUID и возвращает событие.
+Для чужого, отсутствующего или некорректного UUID ответ одинаковый — 404.
+Поле `created_at` содержит `recorded_at` в UTC. Отсутствующие `actor_id`,
+`resource_id` и `request_id` возвращаются как `null`.
+В новых событиях `widget.settings_updated` идентификатор для аудита берётся
+из серверной операции. Внутренний признак `request_id_source=server_operation`
+отмечает его происхождение. У старых событий виджета без этого признака API
+возвращает `request_id: null`. Исторические записи в БД сохраняются.
+Ответ содержит только поля [AuditEvent](../contracts/openapi.yaml).
+
+Доступ предоставляется владельцу или администратору с `audit.read` по
+актуальной cookie-сессии компании. При отказе по роли API сначала сохраняет
+`audit.access_denied` в отдельной транзакции своей компании. Запрошенный ID
+и клиентский `X-Request-ID` в событие не попадают. Успешная запись отказа
+даёт 403, ошибка записи даёт 500. Без действительной сессии API возвращает 401.
 
 ## Границы готовности
 
@@ -184,9 +237,9 @@ Retention, архивирование и политика удаления пе�
 и тесты общей транзакции/повторов/ограничений. Точка входа `cmd/api` создаёт
 AuditService для CRUD агентов: agent.created/updated/deleted записываются вместе
 с изменением и SQL replay. Подача и отмена заявки используют тот же аудит.
-Одобрение и отклонение заявки используют аудит в той же транзакции. Auth пока
-не вызывает запись. Следующие этапы —
-подключение остальных бизнес-сценариев, API чтения и экспорт. Они не входят в готовые возможности.
+Одобрение и отклонение заявки используют аудит в той же транзакции.
+Auth пока не записывает свои события. Экспорт и подключение остальных
+бизнес-сценариев относятся к следующим этапам.
 Установка и откат инфраструктуры — [релиз 0.0.2](upgrade_cluster/release_0.0.2.md).
 
 ## Аудит CRUD агентов

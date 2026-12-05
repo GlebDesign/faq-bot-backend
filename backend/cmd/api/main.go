@@ -63,23 +63,35 @@ func run(logger *slog.Logger) (err error) {
 	}
 	var auth *handlers.AuthHandler
 	var agents *handlers.AgentHandler
+	var widgetConfigs *handlers.WidgetConfigHandler
+	var widgetSessions *handlers.WidgetSessionHandler
 	var chat *handlers.ChatHandler
 	var packages *handlers.PackageHandler
+	var support *handlers.SupportHandler
+	var visitorContacts *handlers.VisitorContactHandler
+	var auditEvents *handlers.AuditHandler
 	if cfg.AuthEnabled {
 		authStore := repository.NewAuthWithTrial(pool, cfg.TrialRequests, cfg.TrialDays)
 		authService := service.New(authStore, authprovider.NewSupabase(cfg.SupabaseURL, cfg.SupabaseKey))
 		auth = handlers.NewAuthHandler(authService, cfg.AuthOrigin, cfg.AuthAllowInsecureHTTP)
 		agentStore := repository.NewAgents(pool)
 		audit := service.NewAudit(repository.NewAudit())
+		auditEvents = handlers.NewAuditHandler(authService, service.NewAuditRead(pool, repository.NewAuditReader(pool), audit, cfg.AgentCursorKey), cfg.AuthOrigin)
+		widgetConfigs = handlers.NewWidgetConfigHandler(authService, service.NewWidgetConfigs(pool, repository.NewWidgetConfigs(pool), agentStore, audit), cfg.AuthOrigin)
 		quota := repository.NewQuota(pool)
 		agents = handlers.NewAgentHandler(authService, service.NewAgents(pool, agentStore, audit, agentStore, cfg.AgentCursorKey), cfg.AuthOrigin)
 		chat = handlers.NewChatHandler(authService, service.NewChat(pool, repository.NewChat(pool), cfg.AgentCursorKey), cfg.AuthOrigin)
 		packages = handlers.NewPackageHandler(authService, service.NewPackages(pool, repository.NewPackages(pool), quota, audit, cfg.AgentCursorKey), cfg.AuthOrigin)
+		support = handlers.NewSupportHandler(authService, service.NewSupport(pool, repository.NewSupport(pool), audit, cfg.AgentCursorKey), cfg.AuthOrigin)
+		widgetStore := repository.NewWidgetSessions(pool)
+		widgetService := service.NewWidgetSessions(pool, widgetStore)
+		widgetSessions = handlers.NewWidgetSessionHandler(widgetService)
+		visitorContacts = handlers.NewVisitorContactHandler(authService, service.NewVisitorContacts(pool, repository.NewVisitorContacts(pool), audit, cfg.AgentCursorKey), cfg.AuthOrigin, widgetService)
 		recoveryCtx, stopRecovery := context.WithCancel(ctx)
 		recoveryDone := make(chan struct{})
 		go func() {
 			defer close(recoveryDone)
-			recoverQuota(recoveryCtx, quota, logger)
+			recoverQuota(recoveryCtx, quota, widgetStore, logger)
 		}()
 		defer func() {
 			stopRecovery()
@@ -87,7 +99,7 @@ func run(logger *slog.Logger) (err error) {
 		}()
 	}
 	server := &http.Server{
-		Handler:           handlers.NewHandler(health, auth, agents, chat, packages),
+		Handler:           handlers.NewHandler(health, auth, agents, widgetConfigs, chat, packages, auditEvents, support, visitorContacts, widgetSessions),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,
@@ -119,11 +131,12 @@ func run(logger *slog.Logger) (err error) {
 	return nil
 }
 
-func recoverQuota(ctx context.Context, quota *repository.Quota, logger *slog.Logger) {
+func recoverQuota(ctx context.Context, quota *repository.Quota, widgets *repository.WidgetSessions, logger *slog.Logger) {
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
 	var after *models.ReservationKey
 	var horizon time.Time
+	var lastPurge time.Time
 	for ctx.Err() == nil {
 		batchCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		var err error
@@ -139,6 +152,15 @@ func recoverQuota(ctx context.Context, quota *repository.Quota, logger *slog.Log
 		cancel()
 		if err != nil && ctx.Err() == nil {
 			logger.Error("quota recovery failed", "error", err)
+		}
+		if time.Since(lastPurge) >= time.Minute && ctx.Err() == nil {
+			purgeCtx, stopPurge := context.WithTimeout(ctx, 5*time.Second)
+			err := widgets.PurgeExpired(purgeCtx)
+			stopPurge()
+			if err != nil && ctx.Err() == nil {
+				logger.Error("expired widget session cleanup failed", "error", err)
+			}
+			lastPurge = time.Now()
 		}
 		select {
 		case <-ctx.Done():

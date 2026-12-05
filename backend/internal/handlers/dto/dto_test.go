@@ -261,6 +261,20 @@ func TestGoDTOsMatchSchemas(t *testing.T) {
 	}
 }
 
+func TestExpiredContactRequestOmitsContact(t *testing.T) {
+	data, err := json.Marshal(ContactRequest{ID: "lead_a1", Status: "closed"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var body map[string]json.RawMessage
+	if err := json.Unmarshal(data, &body); err != nil {
+		t.Fatal(err)
+	}
+	if _, exists := body["contact"]; exists {
+		t.Fatal("expired contact must be omitted")
+	}
+}
+
 func TestRequestFixtures(t *testing.T) {
 	doc := loadContract(t)
 	router, err := legacy.NewRouter(doc)

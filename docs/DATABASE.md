@@ -42,7 +42,7 @@ psql "$DATABASE_URL" -c 'SELECT 1;'
 psql "$DATABASE_URL" -c 'SELECT version, dirty FROM schema_migrations;'
 ```
 
-После применения всех миграций ожидается `version=10`, `dirty=false`.
+После применения всех миграций ожидается `version=12`, `dirty=false`.
 Для production следует разделить роли: migrator меняет схему, API выполняет
 только нужные запросы к данным. Автоматического создания ролей в проекте нет.
 Роли API достаточно `CONNECT` к БД, `USAGE` схемы, `SELECT, INSERT` для `users`,
@@ -58,6 +58,12 @@ UPDATE/DELETE/TRUNCATE запрещены. Прав на изменение сх
 CRUD агентов также требует `SELECT, INSERT, UPDATE` для `agents` и
 `agent_operations`, `INSERT` для `agent_cleanup_requests`. Удаление строк
 этих таблиц API не требуется: DELETE агента сохраняет tombstone.
+Для черновика виджета API нужны `SELECT (account_id, agent_id, draft)` и
+`UPDATE (draft)` на `widget_configs`. Начальную конфигурацию создаёт триггер
+после вставки агента.
+Для обращений API читает `support_tickets` и четыре столбца
+`support_ticket_history`. Создание и переход выполняются через функции миграции 12,
+а история и аудит фиксируются в одной транзакции.
 Кабинетному чату нужны `SELECT, INSERT` для `conversations`, `messages`
 и `ai_requests`. Для защиты от одновременного удаления агента транзакция
 записи берёт `FOR SHARE` на строке `agents` с уже выданным правом UPDATE.
@@ -85,6 +91,10 @@ UUID создаёт Go, последовательности и расширен
 | `sessions` | SHA-256 хеш токена, CSRF, user/account, сроки absolute/idle, отзыв |
 | `audit_events` | Внутренний журнал с серверным ключом, scope, actor, объектом, исходом и безопасными metadata |
 | `agents` | Account FK, уникальный public ID, name/website/description, статусы, revisions и tombstone |
+| `widget_configs` | Черновик и опубликованный снимок настроек виджета агента |
+| `support_tickets` | Обращение компании с категорией, описанием и необязательной ссылкой на её агента |
+| `support_ticket_history` | Статусы, позиции в истории, время, инициатор и хеш ключа повтора |
+| `platform_support_operators` | Полномочие поддержки по внутреннему ID пользователя и время выдачи |
 | `conversations` | Account+agent и ровно один visitor/member; для кабинетного создания хранится хеш ключа |
 | `messages` | Scoped вопрос, ответ и шесть состояний обработки |
 | `message_sources` | Snapshot источника с composite FK к своему сообщению |
@@ -174,6 +184,24 @@ SELECT и запреты UPDATE/DELETE/TRUNCATE с SQLSTATE 42501. Схема и
 подмены таблицы ей нужен TEMP в отдельной тестовой БД. Приложению TEMP не требуется.
 Остальным SQL-тестам эта переменная и CREATEROLE не нужны. Пропуск проверки роли
 не подтверждает права.
+
+Для проверки SQL-прав поддержки задайте `TEST_SUPPORT_ROLE`. Роль должна быть
+`NOLOGIN NOINHERIT` без привилегий администратора и начальных прав на тестовую
+схему. Пользователь из `TEST_DATABASE_URL` должен иметь право `SET ROLE`.
+В той же отдельной тестовой БД администратор может выполнить:
+
+```sql
+CREATE ROLE support_test_api NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+GRANT support_test_api TO test_database_user;
+```
+
+```sh
+export TEST_SUPPORT_ROLE='support_test_api'
+go test -count=1 -v ./internal/migration -run '^TestSupportRestrictedSQLRole$'
+```
+
+Без этой переменной тест пропускается. Тест выдаёт права в своей схеме и
+проверяет вызов функций, чтение истории, запись аудита и запреты прямой записи.
 
 При неверном URL проверить адрес и порт, роль, пароль, TLS и доступность сервера.
 При `dirty=true` использовать [инструкцию миграций](MIGRATIONS.md), а не менять
@@ -344,3 +372,13 @@ account, operation=delete и resource=agent UUID. Отдельный account+age
 внешние ключи требуют соответствия начисления и одобренного решения к моменту
 commit. Существующие заявки и начисления сохраняются. Решение хранит
 SHA-256 ключа повтора, уникальный для инициатора в пределах этого маршрута.
+
+
+## Проверка прав контактных заявок
+
+Для `TestVisitorContactHTTP` задайте `TEST_DATABASE_URL` отдельной тестовой
+базы. Чтобы проверить права ограниченного API, создайте роль NOLOGIN без
+привилегий и разрешите тестовому пользователю выполнить SET ROLE на неё.
+Передайте её имя в `TEST_VISITOR_CONTACT_ROLE`. Тест выдаёт права на объекты
+в собственной временной схеме и проверяет, что роль не может обновить email
+напрямую. Тест без этой переменной использует роль владельца тестовой схемы.
