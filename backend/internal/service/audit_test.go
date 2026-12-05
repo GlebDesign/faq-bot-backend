@@ -159,6 +159,7 @@ func TestAuditCatalog(t *testing.T) {
 		"partner.key_created|partner|success", "partner.key_rotated|partner|success", "partner.key_revoked|partner|success",
 		"package.requested|package|pending", "package.request_cancelled|package|success", "package.request_approved|package|success", "package.request_rejected|package|denied", "package.allocated|package|success", "package.adjusted|package|success", "package.refunded|package|success",
 		"support.ticket_created|support|success", "support.ticket_status_changed|support|success",
+		"contact_request.status_changed|contact_request|success",
 		"deployment.requested|deployment|pending", "deployment.status_changed|deployment|success",
 		"audit.exported|audit|success", "audit.access_denied|audit|denied",
 		"security.rate_limit_exceeded|security|denied", "security.suspicious_activity|security|denied",
