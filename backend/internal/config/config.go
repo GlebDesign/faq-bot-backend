@@ -29,6 +29,10 @@ type Config struct {
 	Environment           string
 	ListenAddr            string
 	ShutdownTimeout       time.Duration
+	AIAddress             string
+	AIServerName          string
+	AITLSDir              string
+	AITimeout             time.Duration
 }
 
 func Load() (Config, error) {
@@ -36,6 +40,7 @@ func Load() (Config, error) {
 		Environment:     "development",
 		ListenAddr:      "127.0.0.1:8080",
 		ShutdownTimeout: 10 * time.Second,
+		AITimeout:       5 * time.Second,
 		MigrationsPath:  "./migrations",
 		TrialRequests:   DefaultTrialRequests,
 		TrialDays:       DefaultTrialDays,
@@ -64,6 +69,23 @@ func Load() (Config, error) {
 		c.ShutdownTimeout, err = time.ParseDuration(value)
 		if err != nil || c.ShutdownTimeout <= 0 || c.ShutdownTimeout > time.Minute {
 			return Config{}, errors.New("HTTP_SHUTDOWN_TIMEOUT must be a duration greater than 0 and at most 1m")
+		}
+	}
+	c.AIAddress = os.Getenv("AI_ADDRESS")
+	c.AIServerName = os.Getenv("AI_SERVER_NAME")
+	c.AITLSDir = os.Getenv("AI_TLS_DIR")
+	if value, ok := os.LookupEnv("AI_TIMEOUT"); ok {
+		c.AITimeout, err = time.ParseDuration(value)
+		if err != nil || c.AITimeout <= 0 || c.AITimeout > 20*time.Second {
+			return Config{}, errors.New("AI_TIMEOUT must be a duration greater than 0 and at most 20s")
+		}
+	}
+	if c.AIAddress != "" || c.AIServerName != "" || c.AITLSDir != "" {
+		if c.AIAddress == "" || c.AIServerName == "" || c.AITLSDir == "" {
+			return Config{}, errors.New("AI_ADDRESS, AI_SERVER_NAME and AI_TLS_DIR must be configured together")
+		}
+		if _, _, err := net.SplitHostPort(c.AIAddress); err != nil {
+			return Config{}, errors.New("AI_ADDRESS must be host:port")
 		}
 	}
 	if value, ok := os.LookupEnv("DATABASE_URL"); ok {

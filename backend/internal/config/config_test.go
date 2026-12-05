@@ -8,7 +8,7 @@ import (
 )
 
 func TestDefaults(t *testing.T) {
-	for _, key := range []string{"APP_ENV", "HTTP_LISTEN_ADDR", "HTTP_SHUTDOWN_TIMEOUT", "DATABASE_URL", "MIGRATIONS_PATH", "TRIAL_REQUESTS", "TRIAL_DAYS"} {
+	for _, key := range []string{"APP_ENV", "HTTP_LISTEN_ADDR", "HTTP_SHUTDOWN_TIMEOUT", "DATABASE_URL", "MIGRATIONS_PATH", "TRIAL_REQUESTS", "TRIAL_DAYS", "AI_ADDRESS", "AI_SERVER_NAME", "AI_TLS_DIR", "AI_TIMEOUT"} {
 		value, exists := os.LookupEnv(key)
 		t.Cleanup(func() {
 			if exists {
@@ -26,6 +26,9 @@ func TestDefaults(t *testing.T) {
 	if c.Environment != "development" || c.ListenAddr != "127.0.0.1:8080" || c.ShutdownTimeout != 10*time.Second || c.TrialRequests != 25 || c.TrialDays != 14 {
 		t.Fatalf("unexpected defaults: %+v", c)
 	}
+	if c.AITimeout != 5*time.Second {
+		t.Fatalf("unexpected AI timeout: %s", c.AITimeout)
+	}
 }
 
 func TestConfig(t *testing.T) {
@@ -36,6 +39,7 @@ func TestConfig(t *testing.T) {
 		{"HTTP_SHUTDOWN_TIMEOUT", ""}, {"HTTP_SHUTDOWN_TIMEOUT", "wrong"},
 		{"HTTP_SHUTDOWN_TIMEOUT", "0s"}, {"HTTP_SHUTDOWN_TIMEOUT", "-1s"}, {"HTTP_SHUTDOWN_TIMEOUT", "2m"},
 		{"TRIAL_REQUESTS", "0"}, {"TRIAL_REQUESTS", "2147483648"}, {"TRIAL_DAYS", ""}, {"TRIAL_DAYS", "36501"},
+		{"AI_TIMEOUT", "0s"}, {"AI_TIMEOUT", "21s"},
 	} {
 		t.Run(c.key+"/"+c.value, func(t *testing.T) {
 			t.Setenv("APP_ENV", "development")

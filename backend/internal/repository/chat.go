@@ -48,6 +48,52 @@ func (r *Chat) AcceptMessage(ctx context.Context, tx *sql.Tx, in models.AIReques
 	return out, err
 }
 
+func (r *Chat) GenerationContext(ctx context.Context, accountID, memberID, agentID, conversationID, requestID string) (models.ChatGenerationContext, error) {
+	var out models.ChatGenerationContext
+	var messageID string
+	err := r.pool.QueryRowContext(ctx, `SELECT a.active_knowledge_revision,r.message_id,m.question
+  FROM agents a
+  JOIN conversations c ON c.account_id=a.account_id AND c.agent_id=a.id
+  JOIN account_members am ON am.account_id=c.account_id AND am.user_id=c.member_id
+  JOIN ai_requests r ON r.account_id=c.account_id AND r.agent_id=c.agent_id AND r.conversation_id=c.id AND r.member_id=c.member_id
+  JOIN messages m ON m.account_id=r.account_id AND m.agent_id=r.agent_id AND m.conversation_id=r.conversation_id AND m.id=r.message_id
+  WHERE a.account_id=$1 AND a.id=$3 AND a.status='published' AND a.deleted_at IS NULL AND a.active_knowledge_revision>0
+    AND c.id=$4 AND c.member_id=$2 AND am.user_id=$2 AND r.id=$5 AND r.operation='test_message'
+    AND r.state IN ('accepted','generating') AND m.status IN ('accepted','generating')`,
+		accountID, memberID, agentID, conversationID, requestID).Scan(&out.KnowledgeRevision, &messageID, &out.Question)
+	if errors.Is(err, sql.ErrNoRows) {
+		return models.ChatGenerationContext{}, service.ErrChatNotFound
+	}
+	if err != nil {
+		return models.ChatGenerationContext{}, db.WrapError("read generation scope", err)
+	}
+	rows, err := r.pool.QueryContext(ctx, `SELECT question,answer FROM messages
+  WHERE account_id=$1 AND agent_id=$2 AND conversation_id=$3 AND status IN ('completed','no_answer') AND answer IS NOT NULL
+    AND (created_at,id)<(SELECT created_at,id FROM messages WHERE account_id=$1 AND agent_id=$2 AND conversation_id=$3 AND id=(
+      SELECT message_id FROM ai_requests WHERE account_id=$1 AND id=$4 AND agent_id=$2 AND conversation_id=$3 AND member_id=$5 AND operation='test_message'))
+	ORDER BY created_at DESC,id DESC LIMIT 10`, accountID, agentID, conversationID, messageID, memberID)
+	if err != nil {
+		return models.ChatGenerationContext{}, db.WrapError("read generation history", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var previous []models.ChatHistoryMessage
+	for rows.Next() {
+		var question, answer string
+		if err := rows.Scan(&question, &answer); err != nil {
+			return models.ChatGenerationContext{}, db.WrapError("read generation history row", err)
+		}
+		previous = append(previous, models.ChatHistoryMessage{Role: "user", Text: question}, models.ChatHistoryMessage{Role: "assistant", Text: answer})
+	}
+	if err := rows.Err(); err != nil {
+		return models.ChatGenerationContext{}, db.WrapError("iterate generation history", err)
+	}
+	out.History = make([]models.ChatHistoryMessage, 0, len(previous))
+	for i := len(previous) - 1; i >= 0; i -= 2 {
+		out.History = append(out.History, previous[i-1], previous[i])
+	}
+	return out, nil
+}
+
 func lockChatWrite(ctx context.Context, tx *sql.Tx, accountID, memberID, agentID, conversationID string) error {
 	var id string
 	err := tx.QueryRowContext(ctx, `SELECT id FROM agents
