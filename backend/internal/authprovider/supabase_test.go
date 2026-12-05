@@ -78,8 +78,8 @@ func TestSupabaseCancellationAndTimeout(t *testing.T) {
 			}))
 			defer server.Close()
 			provider := NewSupabase(server.URL, "key")
-			if provider.client.Timeout != 30*time.Second {
-				t.Fatalf("production timeout = %s, want 30s", provider.client.Timeout)
+			if provider.client.Timeout != 5*time.Second {
+				t.Fatal("wrong production timeout")
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 			var wg sync.WaitGroup

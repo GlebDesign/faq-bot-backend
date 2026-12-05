@@ -54,18 +54,8 @@ func (c *Client) Generate(ctx context.Context, req *aipb.GenerateAnswerRequest) 
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 	res, err := c.stub.GenerateAnswer(ctx, req)
-	if ctxErr := ctx.Err(); ctxErr != nil {
-		return nil, &CallError{Code: status.FromContextError(ctxErr).Code(), cause: errors.Join(err, ctxErr)}
-	}
 	if err != nil {
-		code := status.Code(err)
-		switch code {
-		case codes.DeadlineExceeded:
-			err = errors.Join(err, context.DeadlineExceeded)
-		case codes.Canceled:
-			err = errors.Join(err, context.Canceled)
-		}
-		return nil, &CallError{Code: code, cause: err}
+		return nil, &CallError{Code: status.Code(err), cause: errors.Join(err, ctx.Err())}
 	}
 	if res.GetRequestId() != req.GetRequestId() {
 		return nil, &CallError{Code: codes.DataLoss}
