@@ -1,7 +1,6 @@
 import argparse
 import importlib.metadata
 import json
-import os
 import sqlite3
 import sys
 from pathlib import Path
@@ -10,7 +9,8 @@ from urllib.request import urlopen
 from pydantic import ValidationError
 
 from faq_ai.backends import ollama_backend
-from faq_ai.config import Settings
+from faq_ai.config import Settings, require_local_tracing
+from faq_ai.context import PromptBudget
 from faq_ai.demo import run_demo
 from faq_ai.models import AppError, Scope
 from faq_ai.rag import RagService, validate_id
@@ -18,7 +18,7 @@ from faq_ai.store import Store
 
 
 def emit(value):
-    print(json.dumps(value, ensure_ascii=False, indent=2))
+    print(json.dumps(value, ensure_ascii=False, indent=2), flush=True)
 
 
 def doctor(settings: Settings) -> dict:
@@ -39,8 +39,14 @@ def doctor(settings: Settings) -> dict:
             "generation": bool(settings.llm_model) and settings.llm_model in report["models"],
             "embedding": bool(settings.embedding_model) and settings.embedding_model in report["models"],
         }
-        report["ready"] = all(report["configured_models_present"].values())
-        report["note"] = "Проверено наличие тегов; inference и поддержка JSON-schema требуют отдельного прогона."
+        try:
+            PromptBudget.from_settings(settings)
+            report["tokenizer_ready"] = True
+        except AppError as exc:
+            report["tokenizer_ready"] = False
+            report["tokenizer_error"] = exc.code
+        report["ready"] = all(report["configured_models_present"].values()) and report["tokenizer_ready"]
+        report["note"] = "Проверены теги и токенизатор; реальный ответ проверяет ask/evaluate."
     except (OSError, ValueError, KeyError):
         report["error"] = "Ollama не отвечает или вернул неверный список моделей."
     return report
@@ -52,6 +58,10 @@ def parser():
     commands = root.add_subparsers(dest="command", required=True)
     commands.add_parser("demo", help="Автономная проверка на детерминированных заменах моделей")
     commands.add_parser("doctor", help="Проверить окружение и наличие моделей в Ollama")
+    evaluation = commands.add_parser("evaluate", help="Run the versioned real-model quality regression")
+    evaluation.add_argument("--dataset", type=Path)
+    evaluation.add_argument("--protocol", type=Path)
+    evaluation.add_argument("--report", type=Path, default=Path(".runtime/quality-report.json"))
     for name in ("ingest", "ingest-text", "ask", "delete", "status"):
         command = commands.add_parser(name)
         command.add_argument("--account", required=True)
@@ -73,10 +83,7 @@ def main(argv=None) -> int:
         sys.stdout.reconfigure(encoding="utf-8")
     args = parser().parse_args(argv)
     try:
-        # Avoid sending documents to inherited remote tracing integrations.
-        if any(os.getenv(key, "").lower() in {"true", "1"} for key in
-               ("LANGCHAIN_TRACING_V2", "LANGSMITH_TRACING", "LANGCHAIN_TRACING")):
-            raise AppError("configuration_error", "Отключи внешнюю трассировку LangSmith для локального прототипа.")
+        require_local_tracing()
         settings = Settings.from_env()
         if args.command == "demo":
             report = run_demo(args.db.parent)
@@ -86,6 +93,15 @@ def main(argv=None) -> int:
             report = doctor(settings)
             emit(report)
             return 0 if report["ready"] else 1
+        if args.command == "evaluate":
+            from faq_ai.evaluation import DATA_DIR, evaluate
+            report = evaluate(settings, args.dataset or DATA_DIR / "cases.json",
+                              args.protocol or DATA_DIR / "protocol.json", on_case=emit)
+            args.report.parent.mkdir(parents=True, exist_ok=True)
+            args.report.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+            emit({"summary": report["summary"], "report": str(args.report),
+                  "protocol_status": report["manifest"]["protocol_status"]})
+            return 0 if report["summary"]["passed"] else 1
         scope = Scope(account_id=args.account, agent_id=args.agent)
         validate_id(scope.account_id)
         validate_id(scope.agent_id)

@@ -1,3 +1,4 @@
+import asyncio
 import json
 
 import httpx
@@ -10,9 +11,13 @@ from faq_ai.rag import RagService
 from faq_ai.store import Store
 
 
-@pytest.mark.parametrize("response_kind", ["valid", "missing", "invalid_json", "unavailable"])
-def test_real_langchain_adapters_with_mocked_ollama_http(tmp_path, monkeypatch, response_kind):
-    """Real ChatOllama/OllamaEmbeddings; HTTP fixtures, not model-quality evidence."""
+@pytest.mark.parametrize("response_kind", ["valid", "missing", "invalid_json", "unavailable", "timeout"])
+def test_ollama_adapter_http_responses(tmp_path, monkeypatch, response_kind):
+    class Budget:
+        input_limit = 10000
+        def count(self, messages):
+            return 100
+    monkeypatch.setattr("faq_ai.backends.PromptBudget.from_settings", lambda settings: Budget())
     calls = []
     def send(client, request, **kwargs):
         assert request.url.host == "127.0.0.1"
@@ -36,6 +41,8 @@ def test_real_langchain_adapters_with_mocked_ollama_http(tmp_path, monkeypatch, 
         assert body["options"]["seed"] == 42
         assert "tools" not in body or not body["tools"]
         assert isinstance(body["format"], dict)
+        if response_kind == "timeout":
+            raise httpx.ReadTimeout("slow", request=request)
         if response_kind == "unavailable":
             raise httpx.ConnectError("offline", request=request)
         payload = json.loads(body["messages"][-1]["content"])
@@ -49,7 +56,10 @@ def test_real_langchain_adapters_with_mocked_ollama_http(tmp_path, monkeypatch, 
                  "done": True, "done_reason": "stop", "prompt_eval_count": 100, "eval_count": 20}
         return httpx.Response(200, request=request, text=json.dumps(event) + "\n",
                               headers={"content-type": "application/x-ndjson"})
+    async def async_send(client, request, **kwargs):
+        return send(client, request, **kwargs)
     monkeypatch.setattr(httpx.Client, "send", send)
+    monkeypatch.setattr(httpx.AsyncClient, "send", async_send)
     for key, value in {
         "OLLAMA_BASE_URL": "http://127.0.0.1:11434",
         "LLM_MODEL": "test-generation", "EMBEDDING_MODEL": "test-embedding",
@@ -67,10 +77,10 @@ def test_real_langchain_adapters_with_mocked_ollama_http(tmp_path, monkeypatch, 
         file = tmp_path / "delivery.txt"
         file.write_text("Доставка в Москву стоит 500 рублей.", encoding="utf-8")
         service.ingest(scope, file, "delivery")
-        if response_kind in {"invalid_json", "unavailable"}:
+        if response_kind in {"invalid_json", "unavailable", "timeout"}:
             with pytest.raises(AppError) as error:
                 service.ask(scope, "Доставка в Москву?")
-            assert error.value.code == ("invalid_model_output" if response_kind == "invalid_json" else "runtime_unavailable")
+            assert error.value.code == {"invalid_json": "invalid_model_output", "unavailable": "runtime_unavailable", "timeout": "generation_timeout"}[response_kind]
         else:
             answer = service.ask(scope, "Доставка в Москву?")
             assert answer.has_answer == (response_kind == "valid")
@@ -85,14 +95,47 @@ def test_real_langchain_adapters_with_mocked_ollama_http(tmp_path, monkeypatch, 
 @pytest.mark.parametrize("selected", [["unknown"], ["Q1", "Q1"]])
 def test_extractive_selection_rejects_unknown_or_duplicate_citations(selected):
     from types import SimpleNamespace
-    from faq_ai.backends import select_excerpts
+    from faq_ai.backends import aselect_excerpts
     class Structured:
-        def invoke(self, messages):
+        async def ainvoke(self, messages):
             return {"parsed": {"citation_ids": selected}, "raw": SimpleNamespace(usage_metadata={})}
     class Chat:
         def with_structured_output(self, *args, **kwargs):
             return Structured()
     with pytest.raises(AppError) as error:
-        select_excerpts(Chat(), {"question": "Доставка?", "sources": [
-            {"chunk_id": "S1", "text": "Доставка в Москву стоит 500 рублей."}]})
+        asyncio.run(aselect_excerpts(Chat(), {"question": "Доставка?", "sources": [
+            {"chunk_id": "S1", "text": "Доставка в Москву стоит 500 рублей."}]},
+            SimpleNamespace(input_limit=10000, count=lambda messages: 100)))
     assert error.value.code == "invalid_model_output"
+
+
+def test_cancellation_reaches_the_real_langchain_async_http_adapter(monkeypatch):
+    from faq_ai.generation import CallControl
+    from faq_ai.rag import PROMPT
+    class Budget:
+        input_limit = 10000
+        def count(self, messages):
+            return 100
+    monkeypatch.setattr("faq_ai.backends.PromptBudget.from_settings", lambda settings: Budget())
+    async def scenario():
+        entered, closed = asyncio.Event(), asyncio.Event()
+        async def send(client, request, **kwargs):
+            assert request.url.path == "/api/chat"
+            try:
+                entered.set()
+                await asyncio.sleep(10)
+            finally:
+                closed.set()
+        monkeypatch.setattr(httpx.AsyncClient, "send", send)
+        backend = ollama_backend(Settings(llm_model="test", embedding_model="test", timeout=2))
+        control = CallControl()
+        prompt = PROMPT.invoke({"payload": json.dumps({"question": "Price?", "sources": [
+            {"chunk_id": "S1", "text": "Delivery costs 500 rubles."}]})})
+        task = asyncio.create_task(backend.generator.ainvoke(
+            prompt, config={"configurable": {"call_control": control}}))
+        await asyncio.wait_for(entered.wait(), 1)
+        control.cancelled.set()
+        with pytest.raises(AppError) as error:
+            await asyncio.wait_for(task, 1)
+        assert error.value.code == "generation_cancelled" and closed.is_set()
+    asyncio.run(scenario())

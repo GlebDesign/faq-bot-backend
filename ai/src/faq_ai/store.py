@@ -16,7 +16,7 @@ def unit_vector(values: list[float]) -> list[float]:
 
 
 class Store:
-    """Local prototype store: SQL scope first, then linear cosine search in Python."""
+    """SQLite knowledge store with account/agent isolation."""
 
     def __init__(self, path: Path):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -43,6 +43,14 @@ class Store:
                     REFERENCES documents(account, agent, document_id) ON DELETE CASCADE
             );
         """)
+        with self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            columns = {row["name"] for row in self.db.execute("PRAGMA table_info(chunks)")}
+            for name, definition in {"page": "INTEGER NOT NULL DEFAULT 0",
+                                     "heading": "TEXT NOT NULL DEFAULT ''",
+                                     "chunk_number": "INTEGER NOT NULL DEFAULT 0"}.items():
+                if name not in columns:
+                    self.db.execute(f"ALTER TABLE chunks ADD COLUMN {name} {definition}")
 
     def close(self):
         self.db.close()
@@ -61,7 +69,7 @@ class Store:
 
     def replace(self, scope: Scope, document_id: str, filename: str, fingerprint: str,
                 embedding_key: str, texts: list[dict], vectors: list[list[float]]) -> int:
-        # Embeddings and all validation finish before the transaction touches the active version.
+        # Keep the previous index until all embeddings are ready.
         args = self.args(scope)
         with self.db:
             old = self.db.execute("SELECT fingerprint FROM documents WHERE account=? AND agent=? AND document_id=?",
@@ -71,8 +79,11 @@ class Store:
             self.db.execute("DELETE FROM documents WHERE account=? AND agent=? AND document_id=?", (*args, document_id))
             self.db.execute("INSERT INTO documents VALUES (?, ?, ?, ?, ?, ?, ?)",
                             (*args, document_id, filename, fingerprint, embedding_key, len(vectors[0])))
-            self.db.executemany("INSERT INTO chunks VALUES (?, ?, ?, ?, ?, ?, ?)", [
-                (*args, document_id, t["chunk_id"], t["content"], t["start_char"], json.dumps(v))
+            self.db.executemany("""INSERT INTO chunks
+                (account, agent, document_id, chunk_id, content, start_char, vector, page, heading, chunk_number)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", [
+                (*args, document_id, t["chunk_id"], t["content"], t["start_char"], json.dumps(v),
+                 t.get("page", 0), t.get("heading", ""), t.get("number", 0))
                 for t, v in zip(texts, vectors, strict=True)
             ])
             self.bump(scope)
@@ -84,7 +95,7 @@ class Store:
             revision = self.revision(scope)
             rows = self.db.execute("""SELECT c.*, d.filename, d.embedding_key, d.dimension
                 FROM chunks c JOIN documents d USING(account, agent, document_id)
-                WHERE c.account=? AND c.agent=? ORDER BY c.document_id, c.start_char""", self.args(scope)).fetchall()
+                WHERE c.account=? AND c.agent=? ORDER BY c.document_id, c.chunk_number, c.start_char""", self.args(scope)).fetchall()
             return revision, [dict(row) for row in rows]
         finally:
             self.db.rollback()

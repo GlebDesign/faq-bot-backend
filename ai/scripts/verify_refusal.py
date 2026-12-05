@@ -1,4 +1,4 @@
-"""Force retrieval of a real source to check the LLM's insufficient-evidence decision."""
+"""Check no-answer behavior after forcing source retrieval."""
 import json
 import sys
 import tempfile

@@ -1,4 +1,4 @@
-"""Bounded, isolated parsers. No URLs, macros or external relationships are opened."""
+"""TXT, Markdown, PDF and DOCX parsing."""
 import hashlib
 import io
 import json

@@ -1,4 +1,4 @@
-"""Run a small real-model acceptance check; no fake backend or HTTP mocks."""
+"""Check local RAG against Ollama."""
 import json
 import sys
 import tempfile
