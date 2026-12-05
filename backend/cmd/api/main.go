@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -10,9 +12,12 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
+	"faqbot/backend/internal/aiclient"
+	"faqbot/backend/internal/aigeneration"
 	"faqbot/backend/internal/authprovider"
 	"faqbot/backend/internal/config"
 	"faqbot/backend/internal/db"
@@ -30,10 +35,44 @@ func main() {
 	}
 }
 
+func loadAIClientTLS(dir, serverName string) (*tls.Config, error) {
+	cert, err := tls.LoadX509KeyPair(filepath.Join(dir, "client.crt"), filepath.Join(dir, "client.key"))
+	if err != nil {
+		return nil, errors.New("cannot load AI client credentials")
+	}
+	ca, err := os.ReadFile(filepath.Join(dir, "server-ca.crt"))
+	if err != nil {
+		return nil, errors.New("cannot load AI server CA")
+	}
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(ca) {
+		return nil, errors.New("invalid AI server CA")
+	}
+	return &tls.Config{ServerName: serverName, RootCAs: roots, Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}, nil
+}
+
 func run(logger *slog.Logger) (err error) {
 	cfg, err := config.Load()
 	if err != nil {
 		return err
+	}
+	var aiRPC *aiclient.Client
+	var aiGenerator *aigeneration.Generator
+	if cfg.AIAddress != "" {
+		tlsConfig, err := loadAIClientTLS(cfg.AITLSDir, cfg.AIServerName)
+		if err != nil {
+			return err
+		}
+		aiRPC, err = aiclient.New(cfg.AIAddress, tlsConfig, cfg.AITimeout)
+		if err != nil {
+			return err
+		}
+		aiGenerator, err = aigeneration.New(aiRPC)
+		if err != nil {
+			_ = aiRPC.Close()
+			return err
+		}
+		defer func() { err = errors.Join(err, aiRPC.Close()) }()
 	}
 	if !cfg.AuthEnabled && cfg.Environment != "development" {
 		return errors.New("authentication configuration is required outside development")
@@ -80,7 +119,14 @@ func run(logger *slog.Logger) (err error) {
 		widgetConfigs = handlers.NewWidgetConfigHandler(authService, service.NewWidgetConfigs(pool, repository.NewWidgetConfigs(pool), agentStore, audit), cfg.AuthOrigin)
 		quota := repository.NewQuota(pool)
 		agents = handlers.NewAgentHandler(authService, service.NewAgents(pool, agentStore, audit, agentStore, cfg.AgentCursorKey), cfg.AuthOrigin)
-		chat = handlers.NewChatHandler(authService, service.NewChat(pool, repository.NewChat(pool), cfg.AgentCursorKey), cfg.AuthOrigin)
+		chatRuntime := []service.ChatRuntime(nil)
+		if aiGenerator != nil {
+			chatRuntime = append(chatRuntime, service.ChatRuntime{
+				Generation: service.NewGeneration(quota), Timeout: cfg.AITimeout,
+				Generate: aiGenerator.Generate,
+			})
+		}
+		chat = handlers.NewChatHandler(authService, service.NewChat(pool, repository.NewChat(pool), cfg.AgentCursorKey, chatRuntime...), cfg.AuthOrigin)
 		packages = handlers.NewPackageHandler(authService, service.NewPackages(pool, repository.NewPackages(pool), quota, audit, cfg.AgentCursorKey), cfg.AuthOrigin)
 		support = handlers.NewSupportHandler(authService, service.NewSupport(pool, repository.NewSupport(pool), audit, cfg.AgentCursorKey), cfg.AuthOrigin)
 		widgetStore := repository.NewWidgetSessions(pool)

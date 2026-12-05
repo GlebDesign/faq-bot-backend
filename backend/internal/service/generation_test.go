@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 	"errors"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -95,5 +97,79 @@ func TestGenerationReportsCancellationDuringAdapter(t *testing.T) {
 		if !errors.Is(err, context.Canceled) || callbackErr != nil && !errors.Is(err, callbackErr) || result.Answer != nil || !result.Deadline.Equal(deadline) {
 			t.Fatalf("canceled adapter returned %+v, %v", result, err)
 		}
+	}
+}
+
+type concurrentGenerationStore struct {
+	mu       sync.Mutex
+	reserved bool
+	settles  int
+	request  models.AIRequest
+}
+
+func (s *concurrentGenerationStore) Reserve(_ context.Context, _, _ string, timeout time.Duration) (time.Time, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.reserved {
+		return time.Time{}, ErrQuotaAlreadyReserved
+	}
+	s.reserved = true
+	return time.Now().Add(timeout), nil
+}
+
+func (s *concurrentGenerationStore) ReadGeneration(context.Context, string, string) (models.AIRequest, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.request, nil
+}
+
+func (s *concurrentGenerationStore) Settle(_ context.Context, _ context.Context, _, _ string, outcome models.GenerationOutcome) (models.AIRequest, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.settles++
+	s.request.State = "completed"
+	if outcome.Answer == nil {
+		return models.AIRequest{}, ErrInvalidGeneration
+	}
+	return s.request, nil
+}
+
+func TestGenerationDuplicateDoesNotRunAdapterOrSettleTwice(t *testing.T) {
+	store := &concurrentGenerationStore{request: models.AIRequest{ID: "00000000-0000-4000-8000-000000000002", State: "accepted"}}
+	generation := NewGeneration(store)
+	entered, release := make(chan struct{}), make(chan struct{})
+	var calls sync.WaitGroup
+	calls.Add(1)
+	var generated atomic.Int32
+	first := make(chan models.AIRequest, 1)
+	firstErr := make(chan error, 1)
+	go func() {
+		defer calls.Done()
+		result, err := generation.Execute(t.Context(), "00000000-0000-4000-8000-000000000001", store.request.ID, time.Second, func(context.Context) (*models.GeneratedAnswer, error) {
+			generated.Add(1)
+			close(entered)
+			<-release
+			return &models.GeneratedAnswer{Answer: "answer", HasAnswer: true, KnowledgeRevision: 1}, nil
+		})
+		first <- result
+		firstErr <- err
+	}()
+	<-entered
+	second, err := generation.Execute(t.Context(), "00000000-0000-4000-8000-000000000001", store.request.ID, time.Second, func(context.Context) (*models.GeneratedAnswer, error) {
+		generated.Add(1)
+		return &models.GeneratedAnswer{Answer: "duplicate", HasAnswer: true, KnowledgeRevision: 1}, nil
+	})
+	if err != nil || second.State != "accepted" {
+		t.Fatalf("duplicate generation returned %+v, %v", second, err)
+	}
+	close(release)
+	calls.Wait()
+	if result, err := <-first, <-firstErr; err != nil || result.State != "completed" {
+		t.Fatalf("first generation returned %+v, %v", result, err)
+	}
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	if generated.Load() != 1 || store.settles != 1 {
+		t.Fatalf("duplicate caused generated=%d settlements=%d", generated.Load(), store.settles)
 	}
 }

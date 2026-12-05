@@ -25,6 +25,17 @@ type AIRequest struct {
 	Result    json.RawMessage
 }
 
+type ChatGenerationContext struct {
+	Question          string
+	KnowledgeRevision int64
+	History           []ChatHistoryMessage
+}
+
+type ChatHistoryMessage struct {
+	Role string
+	Text string
+}
+
 type Conversation struct {
 	ID        string
 	AgentID   string
