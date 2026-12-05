@@ -1,0 +1,55 @@
+name: faq-bot-backend
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: faqbot
+      POSTGRES_USER: faq
+      POSTGRES_PASSWORD: local-only
+    ports:
+      - "127.0.0.1:5433:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "faq", "-d", "faqbot"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    volumes:
+      - postgres-data:/var/lib/postgresql
+
+  migrate:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    image: faq-bot-backend-local
+    entrypoint: ["/migrate"]
+    environment:
+      APP_ENV: development
+      DATABASE_URL: postgres://faq:local-only@db:5432/faqbot?sslmode=disable
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    image: faq-bot-backend-local
+    env_file:
+      - path: ./backend/.env.compose
+        required: false
+    environment:
+      APP_ENV: development
+      HTTP_LISTEN_ADDR: ":8080"
+      DATABASE_URL: postgres://faq:local-only@db:5432/faqbot?sslmode=disable
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-8080}:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  postgres-data:
