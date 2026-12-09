@@ -63,7 +63,15 @@ func (s *Supabase) Authenticate(ctx context.Context, email, password string, reg
 			ID string `json:"id"`
 		} `json:"user"`
 	}
-	dec := json.NewDecoder(io.LimitReader(resp.Body, 64*1024+1))
+	const maxResponseSize = 64 * 1024
+	responseBody, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseSize+1))
+	if err != nil {
+		return "", errors.Join(service.ErrBadGateway, db.WrapError("read authentication response", err))
+	}
+	if len(responseBody) > maxResponseSize {
+		return "", service.ErrBadGateway
+	}
+	dec := json.NewDecoder(bytes.NewReader(responseBody))
 	if err := dec.Decode(&data); err != nil {
 		return "", errors.Join(service.ErrBadGateway, db.WrapError("decode authentication response", err))
 	}
