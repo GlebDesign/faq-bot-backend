@@ -283,7 +283,7 @@ pending-запись не является подтверждением его �
 HTTP body/headers и bearer не могут менять account, actor или роль.
 Все CRUD вызовы `service.Agents` дополнительно проверяют owner/admin. `audit_read`
 не влияет на эти права. Внутренний `Scope.CanReadAudit` сохраняет отдельное правило:
-owner либо admin с audit_read; HTTP API чтения аудита пока нет. Owner не получает
+owner либо admin с audit_read может читать [журнал компании](AUDIT.md). Owner не получает
 platform полномочий. Visitor/partner/platform роль без tenant membership не
 образует кабинетный scope.
 

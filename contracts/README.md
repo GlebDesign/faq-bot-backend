@@ -65,15 +65,18 @@ fixtures остаются предложениями для review. Они не 
 `TEST_AUDIT_ROLE`; инструкции — [DATABASE.md](../docs/DATABASE.md#sql-тесты).
 Тесты проверяют refs, схемы, request/response/flow fixtures, DTO JSON parity,
 реальные health/Auth и scoped SQL. `NoopAuthenticationFunc` в fixture validation
-проверяет формат, но не runtime RBAC. Consumer review, cloud Supabase/no-email,
-реальные AI/MQ/browser проверки и G01 ещё не выполнены.
+проверяет формат, но не runtime RBAC. Сценарии Playwright для агентов
+и истории диалогов прошли против Go API на ревизии `28649aa` и PostgreSQL.
+Подтверждение владельца контракта, проверка облачного Supabase без писем
+и межсервисная приёмка G01 остаются открытыми.
 
 
 Кабинетные mutations требуют cookie, Origin и X-CSRF-Token. У feedback
 кабинетная security branch задаёт AND cookie+CSRF+Origin, альтернативная
 WidgetSession не требует кабинетных headers. Чувствительные JSON responses
 содержат обязательный Cache-Control: no-store. If-Match принимает только всю
-строку quoted положительной revision, без постороннего текста.
+ревизию в кавычках от 1 до 9223372036854775807. Текст сообщения в кабинете
+не может содержать NUL.
 
 Проектируемый GET /api/v1/widget/messages возвращает MessagePage собственного
 conversation из WidgetSession. Допускаются только limit/cursor; account/agent/

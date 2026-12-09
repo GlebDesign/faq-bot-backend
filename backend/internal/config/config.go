@@ -148,7 +148,7 @@ func Load() (Config, error) {
 			origin     bool
 		}{{"SUPABASE_URL", c.SupabaseURL, false}, {"AUTH_ORIGIN", c.AuthOrigin, true}} {
 			u, parseErr := url.Parse(item.value)
-			if parseErr != nil || u.Host == "" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") || (item.origin && u.Path != "") {
+			if parseErr != nil || u.Host == "" || u.Hostname() == "" || u.User != nil || u.ForceQuery || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") || (item.origin && u.Path != "") {
 				return Config{}, errors.New(item.key + " must be an origin URL without credentials, path, query or fragment")
 			}
 			if u.Scheme != "https" {
