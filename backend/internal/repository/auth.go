@@ -106,7 +106,7 @@ func (a *Auth) GetSession(ctx context.Context, hash []byte, now time.Time) (mode
 		var userID, accountID sql.NullString
 		err := tx.QueryRowContext(ctx,
 			`UPDATE sessions
-					SET idle_expires_at=LEAST(expires_at,$2::timestamptz+interval '30 minutes')
+					SET idle_expires_at=LEAST(expires_at,GREATEST(idle_expires_at,$2::timestamptz+interval '30 minutes'))
 					WHERE token_hash=$1 AND revoked_at IS NULL
 					  AND expires_at>$2 AND idle_expires_at>$2 RETURNING csrf,user_id,account_id,expires_at`,
 			hash, now).Scan(&s.CSRF, &userID, &accountID, &s.ExpiresAt)

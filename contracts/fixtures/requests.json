@@ -169,6 +169,66 @@
     "valid": false
   },
   {
+    "name": "updateAgent.max_revision",
+    "method": "PATCH",
+    "path": "/api/v1/agents/agent_a1",
+    "headers": {
+      "X-Request-ID": "req_demo",
+      "Idempotency-Key": "op_demo_1",
+      "If-Match": "\"9223372036854775807\"",
+      "Content-Type": "application/json",
+      "Cookie": "faqbot_session=fixture-cabinet",
+      "X-CSRF-Token": "fixture-csrf",
+      "Origin": "https://cabinet.example.invalid"
+    },
+    "body": {
+      "name": "Помощник компании",
+      "website": "https://company.example.invalid",
+      "description": "Ответы на вопросы компании"
+    },
+    "valid": true
+  },
+  {
+    "name": "updateAgent.revision_overflow",
+    "method": "PATCH",
+    "path": "/api/v1/agents/agent_a1",
+    "headers": {
+      "X-Request-ID": "req_demo",
+      "Idempotency-Key": "op_demo_1",
+      "If-Match": "\"9223372036854775808\"",
+      "Content-Type": "application/json",
+      "Cookie": "faqbot_session=fixture-cabinet",
+      "X-CSRF-Token": "fixture-csrf",
+      "Origin": "https://cabinet.example.invalid"
+    },
+    "body": {
+      "name": "Помощник компании",
+      "website": "https://company.example.invalid",
+      "description": "Ответы на вопросы компании"
+    },
+    "valid": false
+  },
+  {
+    "name": "updateAgent.revision_too_long",
+    "method": "PATCH",
+    "path": "/api/v1/agents/agent_a1",
+    "headers": {
+      "X-Request-ID": "req_demo",
+      "Idempotency-Key": "op_demo_1",
+      "If-Match": "\"10000000000000000000\"",
+      "Content-Type": "application/json",
+      "Cookie": "faqbot_session=fixture-cabinet",
+      "X-CSRF-Token": "fixture-csrf",
+      "Origin": "https://cabinet.example.invalid"
+    },
+    "body": {
+      "name": "Помощник компании",
+      "website": "https://company.example.invalid",
+      "description": "Ответы на вопросы компании"
+    },
+    "valid": false
+  },
+  {
     "name": "updateAgent.forged_account",
     "method": "PATCH",
     "path": "/api/v1/agents/agent_a1",
@@ -853,6 +913,26 @@
       "stream": false
     },
     "valid": true
+  },
+  {
+    "name": "sendTestChat.nul_message",
+    "method": "POST",
+    "path": "/api/v1/agents/00000000-0000-4000-8000-000000000011/test-chat/messages",
+    "headers": {
+      "X-Request-ID": "req_demo",
+      "Idempotency-Key": "op_demo_1",
+      "If-Match": "\"1\"",
+      "Content-Type": "application/json",
+      "Cookie": "faqbot_session=fixture-cabinet",
+      "X-CSRF-Token": "fixture-csrf",
+      "Origin": "https://cabinet.example.invalid"
+    },
+    "body": {
+      "conversation_id": "00000000-0000-4000-8000-000000000101",
+      "message": "Текст\u0000сообщения",
+      "stream": false
+    },
+    "valid": false
   },
   {
     "name": "sendTestChat.missing_idempotency",

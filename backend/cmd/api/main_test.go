@@ -88,6 +88,8 @@ func checkAPIStartupAndShutdown(t *testing.T, authEnv []string) {
 	}
 	if len(authEnv) != 0 {
 		for _, route := range []struct{ method, path string }{
+			{http.MethodGet, "/api/v1/audit-events"},
+			{http.MethodGet, "/api/v1/audit-events/00000000-0000-4000-8000-000000000001"},
 			{http.MethodPost, "/api/v1/support/tickets"},
 			{http.MethodGet, "/api/v1/support/tickets"},
 			{http.MethodGet, "/api/v1/support/tickets/00000000-0000-4000-8000-000000000001"},

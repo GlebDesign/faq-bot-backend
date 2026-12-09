@@ -17,6 +17,10 @@ import (
 
 func TestPlannedCabinetWriteProtection(t *testing.T) {
 	doc := loadContract(t)
+	item := doc.Paths.Find("/api/v1/documents/{id}")
+	if item == nil || item.Delete == nil || item.Delete.Security == nil || !reflect.DeepEqual(*item.Delete.Security, openapi3.SecurityRequirements{{"CabinetIdentity": {}}}) {
+		t.Fatal("deleteDocument must require CabinetIdentity")
+	}
 	for path, item := range doc.Paths.Map() {
 		for method, op := range item.Operations() {
 			if method == "GET" || method == "HEAD" || op.OperationID == "createFeedback" || op.Security == nil || !reflect.DeepEqual(*op.Security, openapi3.SecurityRequirements{{"CabinetIdentity": {}}}) {
