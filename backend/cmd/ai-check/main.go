@@ -32,7 +32,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	fmt.Println(*expect)
+	fmt.Println("transport probe:", *expect)
 }
 
 func run(dir, address, name, requestID, expect string, timeout, parentTimeout, cancelAfter time.Duration) (err error) {

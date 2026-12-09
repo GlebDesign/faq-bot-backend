@@ -3,6 +3,7 @@ package aiclient
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -54,5 +55,16 @@ func TestGenerateContextErrors(t *testing.T) {
 				t.Fatal("original RPC error was lost")
 			}
 		})
+	}
+}
+
+func TestGenerateRejectsMismatchedResponseID(t *testing.T) {
+	client := Client{timeout: time.Second, stub: generateStub(func(context.Context, *aipb.GenerateAnswerRequest) (*aipb.GenerateAnswerResponse, error) {
+		return &aipb.GenerateAnswerResponse{RequestId: "different"}, nil
+	})}
+	response, err := client.Generate(t.Context(), &aipb.GenerateAnswerRequest{RequestId: "expected", Question: "private question"})
+	var callErr *CallError
+	if response != nil || !errors.As(err, &callErr) || callErr.Code != codes.DataLoss || strings.Contains(err.Error(), "private question") {
+		t.Fatalf("got response %v and error %v, want redacted DATA_LOSS", response, err)
 	}
 }

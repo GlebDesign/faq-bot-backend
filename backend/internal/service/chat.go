@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"faqbot/backend/internal/db"
@@ -19,6 +20,7 @@ var (
 type ChatStore interface {
 	CreateConversation(context.Context, *sql.Tx, string, string, string, string, string) (models.Conversation, error)
 	AcceptMessage(context.Context, *sql.Tx, models.AIRequestInput) (models.AIRequest, error)
+	GenerationContext(context.Context, string, string, string, string, string) (models.ChatGenerationContext, error)
 	ListConversations(context.Context, string, string, string, int, *models.ChatPosition) ([]models.Conversation, error)
 	ListMessages(context.Context, string, string, string, int, *models.ChatPosition) ([]models.Message, error)
 }
@@ -27,10 +29,41 @@ type Chat struct {
 	pool      *sql.DB
 	store     ChatStore
 	cursorKey []byte
+	runtime   *ChatRuntime
 }
 
-func NewChat(pool *sql.DB, store ChatStore, cursorKey []byte) *Chat {
-	return &Chat{pool: pool, store: store, cursorKey: append([]byte(nil), cursorKey...)}
+type ChatRuntime struct {
+	Generation *Generation
+	Timeout    time.Duration
+	Generate   func(context.Context, string, string, string, string, models.ChatGenerationContext) (*models.GeneratedAnswer, error)
+}
+
+func NewChat(pool *sql.DB, store ChatStore, cursorKey []byte, runtime ...ChatRuntime) *Chat {
+	c := &Chat{pool: pool, store: store, cursorKey: append([]byte(nil), cursorKey...)}
+	if len(runtime) > 0 {
+		c.runtime = &runtime[0]
+	}
+	return c
+}
+
+func (c *Chat) GenerateMessage(ctx context.Context, s Scope, agentID, conversationID string, request models.AIRequest) (models.AIRequest, bool, error) {
+	if c.runtime == nil || c.runtime.Generation == nil || c.runtime.Generate == nil {
+		return request, false, nil
+	}
+	if err := s.authorizeOwnerOrAdmin(); err != nil {
+		return models.AIRequest{}, true, err
+	}
+	input, err := c.store.GenerationContext(ctx, s.accountID, s.actorID, agentID, conversationID, request.ID)
+	if err != nil {
+		return models.AIRequest{}, true, err
+	}
+	result, err := c.runtime.Generation.Execute(ctx, s.accountID, request.ID, c.runtime.Timeout, func(ctx context.Context) (*models.GeneratedAnswer, error) {
+		return c.runtime.Generate(ctx, request.ID, s.accountID, agentID, conversationID, input)
+	})
+	if result.ID != "" {
+		request = result
+	}
+	return request, true, err
 }
 
 func (c *Chat) CreateConversation(ctx context.Context, s Scope, agent, key string) (models.Conversation, error) {

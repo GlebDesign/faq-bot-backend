@@ -27,6 +27,10 @@ type ChatService interface {
 	ListMessages(context.Context, service.Scope, string, int, string) ([]models.Message, *string, error)
 }
 
+type chatGenerationService interface {
+	GenerateMessage(context.Context, service.Scope, string, string, models.AIRequest) (models.AIRequest, bool, error)
+}
+
 type ChatHandler struct {
 	sessions CabinetSessions
 	chat     ChatService
@@ -142,6 +146,18 @@ func (h *ChatHandler) acceptMessage(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeChatError(w, err)
 		return
+	}
+	if op.State == "accepted" {
+		if generator, ok := h.chat.(chatGenerationService); ok {
+			generated, enabled, generateErr := generator.GenerateMessage(r.Context(), scope, r.PathValue("id"), in.ConversationID, op)
+			if enabled {
+				op = generated
+				if generateErr != nil && op.State != "failed" && op.State != "cancelled" {
+					writeChatError(w, generateErr)
+					return
+				}
+			}
+		}
 	}
 	switch op.State {
 	case "accepted", "generating":
