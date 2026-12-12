@@ -148,3 +148,35 @@ def test_nonfinite_deadlines_and_queue_limits_are_rejected(value):
         CallControl(deadline=value)
     with pytest.raises(ValueError):
         BoundedGeneration(queue_timeout=value)
+
+
+@pytest.mark.parametrize("mode", ["cancel", "deadline", "caller"])
+def test_cleanup_failure_releases_capacity(mode):
+    async def scenario():
+        limiter = BoundedGeneration(concurrency=1, queue_timeout=0, timeout=10)
+        entered = asyncio.Event()
+        control = CallControl(deadline=time.monotonic() + 1 if mode == "deadline" else None)
+
+        async def broken():
+            try:
+                entered.set()
+                await asyncio.Event().wait()
+            finally:
+                raise RuntimeError("cleanup failed")
+
+        active = asyncio.create_task(limiter.invoke(broken, control))
+        await asyncio.wait_for(entered.wait(), 2)
+        if mode == "cancel":
+            control.cancelled.set()
+        elif mode == "caller":
+            active.cancel()
+        with pytest.raises(RuntimeError, match="^cleanup failed$"):
+            await asyncio.wait_for(active, 5)
+
+        async def ready():
+            return "ok"
+
+        result = await limiter.invoke(ready, CallControl())
+        assert result.value == "ok"
+
+    asyncio.run(scenario())
