@@ -7,7 +7,9 @@ import (
 	"faqbot/backend/internal/aiclient"
 	"faqbot/backend/internal/aipb"
 	"faqbot/backend/internal/models"
+
 	"google.golang.org/grpc/codes"
+	"google.golang.org/protobuf/proto"
 )
 
 type Client interface {
@@ -28,11 +30,15 @@ func (g *Generator) Generate(ctx context.Context, requestID, accountID, agentID,
 	for _, message := range input.History {
 		history = append(history, &aipb.HistoryMessage{Role: message.Role, Text: message.Text})
 	}
-	response, err := g.client.Generate(ctx, &aipb.GenerateAnswerRequest{
+	request := &aipb.GenerateAnswerRequest{
 		RequestId: requestID, TraceId: requestID, AccountId: accountID,
 		AgentId: agentID, ConversationId: conversationID, Question: input.Question,
 		History: history, KnowledgeRevision: &input.KnowledgeRevision,
-	})
+	}
+	for len(request.History) > 0 && proto.Size(request) > aiclient.MaxRequestBytes {
+		request.History = request.History[min(2, len(request.History)):]
+	}
+	response, err := g.client.Generate(ctx, request)
 	if err != nil {
 		var callErr *aiclient.CallError
 		if errors.As(err, &callErr) {

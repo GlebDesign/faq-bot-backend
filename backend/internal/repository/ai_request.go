@@ -71,6 +71,10 @@ func createOrReadAIRequest(ctx context.Context, tx *sql.Tx, in models.AIRequestI
 	if _, err := tx.ExecContext(ctx, query, args...); err != nil {
 		return models.AIRequest{}, db.WrapError("insert AI request", err)
 	}
+	return readAIRequest(ctx, tx, in, hash)
+}
+
+func readAIRequest(ctx context.Context, tx *sql.Tx, in models.AIRequestInput, hash [sha256.Size]byte) (models.AIRequest, error) {
 	var out models.AIRequest
 	var stored, result []byte
 	err := tx.QueryRowContext(ctx, `SELECT id,message_id,state,result,payload_hash FROM ai_requests
