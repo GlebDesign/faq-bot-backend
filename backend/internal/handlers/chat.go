@@ -359,6 +359,8 @@ func writeChatError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusNotFound, "not_found", "Ресурс не найден")
 	case errors.Is(err, service.ErrIdempotencyConflict):
 		writeError(w, http.StatusConflict, "idempotency_conflict", "Ключ операции уже использован")
+	case errors.Is(err, service.ErrQuotaExhausted):
+		writeError(w, http.StatusUnprocessableEntity, "package_limit_exhausted", "Лимит обращений исчерпан")
 	default:
 		writeError(w, http.StatusInternalServerError, "internal_error", "Внутренняя ошибка")
 	}

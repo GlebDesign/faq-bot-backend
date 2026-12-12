@@ -19,8 +19,8 @@ var (
 
 type ChatStore interface {
 	CreateConversation(context.Context, *sql.Tx, string, string, string, string, string) (models.Conversation, error)
-	AcceptMessage(context.Context, *sql.Tx, models.AIRequestInput) (models.AIRequest, error)
-	GenerationContext(context.Context, string, string, string, string, string) (models.ChatGenerationContext, error)
+	AcceptMessage(context.Context, *sql.Tx, models.AIRequestInput, bool) (models.AIRequest, error)
+	GenerationContext(context.Context, string, string, string, string, string) (models.AIRequest, *models.ChatGenerationContext, error)
 	ListConversations(context.Context, string, string, string, int, *models.ChatPosition) ([]models.Conversation, error)
 	ListMessages(context.Context, string, string, string, int, *models.ChatPosition) ([]models.Message, error)
 }
@@ -46,19 +46,23 @@ func NewChat(pool *sql.DB, store ChatStore, cursorKey []byte, runtime ...ChatRun
 	return c
 }
 
+func (c *Chat) generationEnabled() bool {
+	return c.runtime != nil && c.runtime.Generation != nil && c.runtime.Generate != nil
+}
+
 func (c *Chat) GenerateMessage(ctx context.Context, s Scope, agentID, conversationID string, request models.AIRequest) (models.AIRequest, bool, error) {
-	if c.runtime == nil || c.runtime.Generation == nil || c.runtime.Generate == nil {
+	if !c.generationEnabled() {
 		return request, false, nil
 	}
 	if err := s.authorizeOwnerOrAdmin(); err != nil {
 		return models.AIRequest{}, true, err
 	}
-	input, err := c.store.GenerationContext(ctx, s.accountID, s.actorID, agentID, conversationID, request.ID)
-	if err != nil {
-		return models.AIRequest{}, true, err
+	request, input, err := c.store.GenerationContext(ctx, s.accountID, s.actorID, agentID, conversationID, request.ID)
+	if err != nil || input == nil {
+		return request, true, err
 	}
 	result, err := c.runtime.Generation.Execute(ctx, s.accountID, request.ID, c.runtime.Timeout, func(ctx context.Context) (*models.GeneratedAnswer, error) {
-		return c.runtime.Generate(ctx, request.ID, s.accountID, agentID, conversationID, input)
+		return c.runtime.Generate(ctx, request.ID, s.accountID, agentID, conversationID, *input)
 	})
 	if result.ID != "" {
 		request = result
@@ -105,7 +109,7 @@ func (c *Chat) AcceptMessage(ctx context.Context, s Scope, agent, key, conversat
 	var out models.AIRequest
 	err := c.write(ctx, func(ctx context.Context, tx *sql.Tx) error {
 		var err error
-		out, err = c.store.AcceptMessage(ctx, tx, in)
+		out, err = c.store.AcceptMessage(ctx, tx, in, c.generationEnabled())
 		return err
 	})
 	if err != nil {

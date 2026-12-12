@@ -2,10 +2,14 @@ package aigeneration
 
 import (
 	"context"
+	"strings"
 	"testing"
 
+	"faqbot/backend/internal/aiclient"
 	"faqbot/backend/internal/aipb"
 	"faqbot/backend/internal/models"
+
+	"google.golang.org/protobuf/proto"
 )
 
 type clientFunc func(context.Context, *aipb.GenerateAnswerRequest) (*aipb.GenerateAnswerResponse, error)
@@ -36,6 +40,30 @@ func TestGenerateUsesServerScopeAndRequestID(t *testing.T) {
 	})
 	if err != nil || answer.Answer != "answer" || !answer.HasAnswer || answer.KnowledgeRevision != 4 {
 		t.Fatalf("got answer %+v, error %v", answer, err)
+	}
+}
+
+func TestGenerateFitsHistoryInRequestLimit(t *testing.T) {
+	answer := strings.Repeat("📖", 8500)
+	generator, err := New(clientFunc(func(_ context.Context, req *aipb.GenerateAnswerRequest) (*aipb.GenerateAnswerResponse, error) {
+		history := req.GetHistory()
+		if proto.Size(req) > aiclient.MaxRequestBytes || req.GetQuestion() != "Следующий вопрос" ||
+			len(history) != 2 || history[0].GetText() != "Недавний вопрос" || history[1].GetText() != answer {
+			t.Errorf("unexpected request size or history: size=%d history=%d", proto.Size(req), len(history))
+		}
+		return &aipb.GenerateAnswerResponse{RequestId: req.GetRequestId(), Answer: "Ответ", HasAnswer: true, KnowledgeRevision: 4}, nil
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = generator.Generate(t.Context(), "request", "account", "agent", "conversation", models.ChatGenerationContext{
+		Question: "Следующий вопрос", KnowledgeRevision: 4, History: []models.ChatHistoryMessage{
+			{Role: "user", Text: "Старый вопрос"}, {Role: "assistant", Text: answer},
+			{Role: "user", Text: "Недавний вопрос"}, {Role: "assistant", Text: answer},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 

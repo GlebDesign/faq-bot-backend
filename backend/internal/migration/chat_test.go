@@ -499,7 +499,7 @@ func TestChatSQLWriteScopeLocksRestrictedRole(t *testing.T) {
 		OR has_table_privilege(current_user,'conversations','UPDATE')`).Scan(&hasUpdate); err != nil || hasUpdate {
 		t.Fatal("chat writer must not have UPDATE membership or conversation", err)
 	}
-	if _, err := chat.AcceptMessage(ctx, first, in); err != nil {
+	if _, err := chat.AcceptMessage(ctx, first, in, false); err != nil {
 		t.Fatal(err)
 	}
 	for _, mutation := range []struct{ query, id string }{
@@ -523,7 +523,7 @@ func TestChatSQLWriteScopeLocksRestrictedRole(t *testing.T) {
 			if _, err := tx.ExecContext(ctx, "SET LOCAL lock_timeout='100ms'"); err != nil {
 				return db.WrapError("set chat write lock timeout", err)
 			}
-			_, err := chat.AcceptMessage(ctx, tx, next)
+			_, err := chat.AcceptMessage(ctx, tx, next, false)
 			return err
 		})
 	}

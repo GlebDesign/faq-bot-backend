@@ -14,6 +14,8 @@ import (
 	"google.golang.org/grpc/status"
 )
 
+const MaxRequestBytes = 64000
+
 type Client struct {
 	conn    *grpc.ClientConn
 	stub    aipb.AIServiceClient
@@ -38,7 +40,7 @@ func New(address string, config *tls.Config, timeout time.Duration) (*Client, er
 		cfg.MinVersion = tls.VersionTLS12
 	}
 	conn, err := grpc.NewClient(address, grpc.WithTransportCredentials(credentials.NewTLS(cfg)),
-		grpc.WithDisableRetry(), grpc.WithDefaultCallOptions(grpc.MaxCallRecvMsgSize(128000), grpc.MaxCallSendMsgSize(64000)))
+		grpc.WithDisableRetry(), grpc.WithDefaultCallOptions(grpc.MaxCallRecvMsgSize(128000), grpc.MaxCallSendMsgSize(MaxRequestBytes)))
 	if err != nil {
 		return nil, &CallError{Code: codes.Internal, cause: err}
 	}

@@ -58,6 +58,13 @@ type agentResponse struct {
 
 func newAgentFixture(t *testing.T) *agentFixture {
 	t.Helper()
+	return newAgentFixtureWithChat(t, func(pool *sql.DB) *service.Chat {
+		return service.NewChat(pool, repository.NewChat(pool), agentCursorKey)
+	})
+}
+
+func newAgentFixtureWithChat(t *testing.T, newChat func(*sql.DB) *service.Chat) *agentFixture {
+	t.Helper()
 	dsn := os.Getenv("TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("TEST_DATABASE_URL is required")
@@ -98,7 +105,7 @@ func newAgentFixture(t *testing.T) *agentFixture {
 	f := &agentFixture{pool: pool, auth: service.New(repository.NewAuth(pool), agentProvider{}), store: repository.NewAgents(pool), audit: service.NewAudit(repository.NewAudit())}
 	f.agents = service.NewAgents(pool, f.store, f.audit, f.store, agentCursorKey)
 	widgetConfigs := service.NewWidgetConfigs(pool, repository.NewWidgetConfigs(pool), f.store, f.audit)
-	chat := NewChatHandler(f.auth, service.NewChat(pool, repository.NewChat(pool), agentCursorKey), agentOrigin)
+	chat := NewChatHandler(f.auth, newChat(pool), agentOrigin)
 	packages := NewPackageHandler(f.auth, service.NewPackages(pool, repository.NewPackages(pool), repository.NewQuota(pool), f.audit, agentCursorKey), agentOrigin)
 	auditRead := NewAuditHandler(f.auth, service.NewAuditRead(pool, repository.NewAuditReader(pool), f.audit, agentCursorKey), agentOrigin)
 	f.server = httptest.NewServer(NewHandler(&Health{}, NewAuthHandler(f.auth, agentOrigin, true), NewAgentHandler(f.auth, f.agents, agentOrigin), NewWidgetConfigHandler(f.auth, widgetConfigs, agentOrigin), chat, packages, auditRead))
