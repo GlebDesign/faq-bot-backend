@@ -72,8 +72,10 @@ class BoundedGeneration:
             return GenerationResult(value, (queued - started) * 1000,
                                     (time.monotonic() - queued) * 1000)
         finally:
-            if task is not None and not task.done():
-                task.cancel()
-                with suppress(asyncio.CancelledError):
-                    await task
-            self.gate.release()
+            try:
+                if task is not None and not task.done():
+                    task.cancel()
+                    with suppress(asyncio.CancelledError):
+                        await task
+            finally:
+                self.gate.release()
