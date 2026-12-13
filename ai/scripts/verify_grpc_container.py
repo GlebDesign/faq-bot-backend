@@ -7,8 +7,9 @@ import subprocess
 import tempfile
 import time
 from pathlib import Path
+from uuid import uuid4
 
-from verify_grpc import make_test_certs
+from verify_grpc import CLIENT_IDENTITY, check_client_identity, make_test_certs
 from _backend_fixture import backend_source, go_environment
 
 
@@ -18,8 +19,9 @@ ROOT = Path(__file__).resolve().parents[2]
 def verify(docker, go, backend_root):
     docker = shutil.which(docker) or str(Path(docker).resolve())
     go = shutil.which(go) or str(Path(go).resolve())
-    subprocess.run([docker, "build", "-f", "ai/Dockerfile.grpc", "-t", "faq-ai-grpc-probe:local", "."],
-                   cwd=ROOT, check=True, timeout=300)
+    project = f"faq-ai-check-{uuid4().hex[:8]}"
+    container = f"{project}-probe"
+    compose = [docker, "compose", "-f", str(ROOT / "compose.yaml"), "-p", project, "--profile", "ai"]
     with tempfile.TemporaryDirectory(prefix="faq-grpc-container-") as temporary:
         temporary = Path(temporary)
         tls = temporary / "tls"
@@ -27,18 +29,20 @@ def verify(docker, go, backend_root):
         binary = temporary / ("ai-check.exe" if os.name == "nt" else "ai-check")
         subprocess.run([go, "build", "-o", str(binary), "./cmd/ai-check"], cwd=backend_root, env=go_environment(),
                        check=True, timeout=300)
-        command = [docker, "run", "--rm", "-d", "-p", "127.0.0.1::50051"]
-        for name in ("server.crt", "server.key", "client-ca.crt"):
-            command += ["--mount", f"type=bind,source={tls / name},target=/run/faq-tls/{name},readonly"]
-        command += ["faq-ai-grpc-probe:local", "--listen", "0.0.0.0:50051",
-                    "--tls-dir", "/run/faq-tls", "--wait-request-id", "probe-cancel"]
-        container = subprocess.check_output(command, text=True).strip()
+        env = {**os.environ, "AI_SERVER_TLS_DIR": tls.as_posix(), "AI_CLIENT_IDENTITY": CLIENT_IDENTITY}
+        command = [*compose, "run", "--build", "--no-deps", "--rm", "-d", "--name", container,
+                   "-p", "127.0.0.1::50051",
+                   "ai", "--listen", "0.0.0.0:50051", "--tls-dir", "/run/faq-tls",
+                   "--client-identity", CLIENT_IDENTITY, "--wait-request-id", "probe-cancel"]
 
         def logs():
             output = subprocess.check_output([docker, "logs", container], text=True, stderr=subprocess.STDOUT)
             return [json.loads(line) for line in output.splitlines() if line.startswith("{")]
 
+        started = False
         try:
+            subprocess.run(command, cwd=ROOT, env=env, check=True, timeout=300)
+            started = True
             deadline = time.monotonic() + 15
             while not any(e["event"] == "server_ready" for e in logs()):
                 if time.monotonic() > deadline:
@@ -59,6 +63,7 @@ def verify(docker, go, backend_root):
                 ], capture_output=True, text=True, check=True, timeout=10)
                 print(f"{identifier}: {result.stdout.strip()}", flush=True)
 
+            identity_results = check_client_identity(address, tls)
             call("probe-success")
             call("probe-invalid", "InvalidArgument")
             call("probe-cancel", "Canceled", "-cancel-after", "1s", "-timeout", "5s")
@@ -77,14 +82,17 @@ def verify(docker, go, backend_root):
             call("probe-after-cancel")
             call("probe-wrong-dns", "Unavailable", "-server-name", "wrong.invalid")
             report = {"passed": True, "user": info["Config"]["User"], "read_only_tls_mounts": True,
-                      "client_key_mounted": False, "cancellation": cancelled[0], "alive_after_cancel": True}
+                      "client_key_mounted": False, "identity": identity_results, "cancellation": cancelled[0], "alive_after_cancel": True}
             path = ROOT / "ai/.runtime/grpc-container-check.json"
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(report, indent=2), encoding="utf-8")
             print(json.dumps(report, indent=2), flush=True)
         finally:
-            subprocess.run([docker, "stop", "--time", "2", container],
-                           stdout=subprocess.DEVNULL, check=False, timeout=15)
+            if started:
+                subprocess.run([docker, "stop", "--time", "2", container],
+                               stdout=subprocess.DEVNULL, check=False, timeout=15)
+            subprocess.run([*compose, "down", "--timeout", "2"], cwd=ROOT, env=env,
+                           stdout=subprocess.DEVNULL, check=False, timeout=30)
 
 
 def main():

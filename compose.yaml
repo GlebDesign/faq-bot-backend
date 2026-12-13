@@ -51,5 +51,37 @@ services:
       migrate:
         condition: service_completed_successfully
 
+  ai:
+    profiles: ["ai"]
+    build:
+      context: .
+      dockerfile: ai/Dockerfile.grpc
+    command:
+      - --listen
+      - "0.0.0.0:50051"
+      - --tls-dir
+      - /run/faq-tls
+      - --client-identity
+      - "${AI_CLIENT_IDENTITY:-faq-backend.internal}"
+    volumes:
+      - type: bind
+        source: "${AI_SERVER_TLS_DIR:-./ai/.runtime/tls}/server.crt"
+        target: /run/faq-tls/server.crt
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${AI_SERVER_TLS_DIR:-./ai/.runtime/tls}/server.key"
+        target: /run/faq-tls/server.key
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${AI_SERVER_TLS_DIR:-./ai/.runtime/tls}/client-ca.crt"
+        target: /run/faq-tls/client-ca.crt
+        read_only: true
+        bind:
+          create_host_path: false
+
 volumes:
   postgres-data:
