@@ -58,10 +58,10 @@ def make_test_certs(directory):
         directory.joinpath(f"{prefix}.crt").write_bytes(certificate(
             subject, leaf_key.public_key(), ca_name, ca_key, usage=usage, san=san))
         path = directory / f"{prefix}.key"
-        path.write_bytes(leaf_key.private_bytes(serialization.Encoding.PEM,
-                                              serialization.PrivateFormat.PKCS8,
-                                              serialization.NoEncryption()))
-        path.chmod(0o600)
+        with open(path, "xb", opener=lambda name, flags: os.open(name, flags, 0o600)) as file:
+            file.write(leaf_key.private_bytes(serialization.Encoding.PEM,
+                                             serialization.PrivateFormat.PKCS8,
+                                             serialization.NoEncryption()))
 
     def write_ca(prefix):
         ca_key = key()

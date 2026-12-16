@@ -70,6 +70,8 @@ services:
         read_only: true
         bind:
           create_host_path: false
+      # On Linux, grant only the container UID read access to the private key:
+      # setfacl --set u::rw-,u:65532:r--,g::---,m::r--,o::--- /path/to/server.key
       - type: bind
         source: "${AI_SERVER_TLS_DIR:-./ai/.runtime/tls}/server.key"
         target: /run/faq-tls/server.key
