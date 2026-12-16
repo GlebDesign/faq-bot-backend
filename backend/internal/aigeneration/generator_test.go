@@ -58,12 +58,60 @@ func TestGenerateFitsHistoryInRequestLimit(t *testing.T) {
 	}
 	_, err = generator.Generate(t.Context(), "request", "account", "agent", "conversation", models.ChatGenerationContext{
 		Question: "Следующий вопрос", KnowledgeRevision: 4, History: []models.ChatHistoryMessage{
+			{Role: "user", Text: "Первый вопрос"}, {Role: "assistant", Text: answer},
 			{Role: "user", Text: "Старый вопрос"}, {Role: "assistant", Text: answer},
 			{Role: "user", Text: "Недавний вопрос"}, {Role: "assistant", Text: answer},
 		},
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestGenerateWireSizeBoundary(t *testing.T) {
+	revision := int64(4)
+	oldAnswer := strings.Repeat("📖", 15000)
+	request := &aipb.GenerateAnswerRequest{
+		RequestId: "request", TraceId: "request", AccountId: "account", AgentId: "agent", ConversationId: "conversation",
+		Question: "Следующий вопрос", KnowledgeRevision: &revision,
+		History: []*aipb.HistoryMessage{
+			{Role: "user", Text: "Старый вопрос"}, {Role: "assistant", Text: oldAnswer},
+			{Role: "user", Text: "Недавний вопрос"}, {Role: "assistant", Text: "Недавний ответ"},
+		},
+	}
+	padding := 64000 - proto.Size(request)
+	for _, tc := range []struct {
+		name      string
+		wireSize  int
+		wantFirst int
+	}{
+		{name: "at limit", wireSize: 64000},
+		{name: "one byte over", wireSize: 64001, wantFirst: 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			request.History[1].Text = oldAnswer + strings.Repeat("x", padding+tc.wireSize-64000)
+			if got := proto.Size(request); got != tc.wireSize {
+				t.Fatalf("fixture is %d bytes, want %d", got, tc.wireSize)
+			}
+			want := proto.Clone(request).(*aipb.GenerateAnswerRequest)
+			want.History = want.History[tc.wantFirst:]
+			generator, err := New(clientFunc(func(_ context.Context, req *aipb.GenerateAnswerRequest) (*aipb.GenerateAnswerResponse, error) {
+				if !proto.Equal(req, want) {
+					t.Errorf("wire size = %d, want %d, history length = %d, want %d", proto.Size(req), proto.Size(want), len(req.History), len(want.History))
+				}
+				return &aipb.GenerateAnswerResponse{RequestId: req.GetRequestId(), Answer: "Ответ", HasAnswer: true, KnowledgeRevision: revision}, nil
+			}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			input := models.ChatGenerationContext{Question: request.Question, KnowledgeRevision: revision}
+			for _, msg := range request.History {
+				input.History = append(input.History, models.ChatHistoryMessage{Role: msg.Role, Text: msg.Text})
+			}
+			if _, err := generator.Generate(t.Context(), request.RequestId, request.AccountId, request.AgentId, request.ConversationId, input); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 }
 
