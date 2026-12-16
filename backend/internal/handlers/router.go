@@ -60,6 +60,14 @@ func NewHandler(health *Health, endpoints ...http.Handler) http.Handler {
 			}
 		case *WidgetSessionHandler:
 			widgetSessions = h
+		case *DocumentHandler:
+			if h != nil {
+				mux.Handle("/api/v1/agents/{id}/documents", h)
+				mux.Handle("/api/v1/agents/{id}/documents/upload", h)
+				mux.Handle("/api/v1/documents/{id}", h)
+				mux.Handle("/api/v1/documents/{id}/reindex", h)
+				mux.Handle("/api/v1/jobs/{id}", h)
+			}
 		case *AgentHandler:
 			if h != nil {
 				mux.Handle("/api/v1/agents", h)

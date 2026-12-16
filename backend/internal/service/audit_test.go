@@ -153,7 +153,7 @@ func TestAuditCatalog(t *testing.T) {
 		"auth.login_succeeded|auth|success", "auth.login_failed|auth|failure", "auth.access_denied|auth|denied",
 		"member.added|member|success", "member.role_changed|member|success", "member.removed|member|success",
 		"agent.created|agent|success", "agent.updated|agent|success", "agent.deleted|agent|success", "agent.published|agent|success", "agent.unpublished|agent|success",
-		"document.uploaded|document|success", "document.delete_requested|document|pending", "document.index_completed|document|success", "document.index_failed|document|failure", "document.delete_completed|document|success", "document.delete_failed|document|failure",
+		"document.retry_requested|document|pending", "document.uploaded|document|success", "document.delete_requested|document|pending", "document.index_completed|document|success", "document.index_failed|document|failure", "document.delete_completed|document|success", "document.delete_failed|document|failure",
 		"coverage.started|coverage|pending", "coverage.completed|coverage|success", "coverage.failed|coverage|failure",
 		"widget.settings_updated|widget|success", "widget.integration_enabled|widget|success", "widget.integration_disabled|widget|success", "widget.embed_code_viewed|widget|success",
 		"partner.key_created|partner|success", "partner.key_rotated|partner|success", "partner.key_revoked|partner|success",

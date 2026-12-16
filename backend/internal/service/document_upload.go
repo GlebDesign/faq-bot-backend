@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"encoding/xml"
@@ -47,10 +48,8 @@ type DocumentUploadRecord struct {
 	DocumentID string
 	Version    int64
 	StorageKey string
-}
-
-type DocumentUploadStore interface {
-	SaveUpload(context.Context, DocumentUploadRecord) error
+	Hash       [32]byte
+	Media      string
 }
 
 type uploadAgents interface {
@@ -59,12 +58,11 @@ type uploadAgents interface {
 
 type DocumentUploads struct {
 	storage DocumentStorage
-	store   DocumentUploadStore
 	agents  uploadAgents
 }
 
-func NewDocumentUploads(storage DocumentStorage, store DocumentUploadStore, agents uploadAgents) *DocumentUploads {
-	return &DocumentUploads{storage: storage, store: store, agents: agents}
+func NewDocumentUploads(storage DocumentStorage, agents uploadAgents) *DocumentUploads {
+	return &DocumentUploads{storage: storage, agents: agents}
 }
 
 func uploadID() (string, error) {
@@ -78,73 +76,69 @@ func uploadID() (string, error) {
 	return s[:8] + "-" + s[8:12] + "-" + s[12:16] + "-" + s[16:20] + "-" + s[20:], nil
 }
 
-func (u *DocumentUploads) Upload(ctx context.Context, scope Scope, agentID, declared string, src io.Reader) (DocumentUploadRecord, error) {
+func (u *DocumentUploads) Prepare(ctx context.Context, scope Scope, agentID, declared string, src io.Reader, manual bool) (DocumentUploadRecord, DocumentObject, error) {
 	var out DocumentUploadRecord
+	var obj DocumentObject
 	if err := scope.authorizeOwnerOrAdmin(); err != nil {
-		return out, err
+		return out, obj, err
 	}
 	if !auditUUID.MatchString(agentID) {
-		return out, ErrAgentNotFound
+		return out, obj, ErrAgentNotFound
 	}
 	if _, err := u.agents.Get(ctx, nil, scope.accountID, agentID, false); err != nil {
-		return out, err
+		return out, obj, err
 	}
 	if src == nil {
-		return out, ErrUploadEmpty
+		return out, obj, ErrUploadEmpty
 	}
 	media, _, err := mime.ParseMediaType(declared)
 	if err != nil || (media != "application/pdf" && media != "text/plain" && media != "application/vnd.openxmlformats-officedocument.wordprocessingml.document") {
-		return out, ErrUploadType
+		return out, obj, ErrUploadType
 	}
 	f, err := os.CreateTemp("", "faq-upload-*")
 	if err != nil {
-		return out, fmt.Errorf("create upload spool: %w", err)
+		return out, obj, fmt.Errorf("create upload spool: %w", err)
 	}
 	defer func() { _ = f.Close(); _ = os.Remove(f.Name()) }()
-	n, err := io.Copy(f, io.LimitReader(contextReader{ctx, src}, DocumentUploadLimit+1))
+	hash := sha256.New()
+	n, err := io.Copy(io.MultiWriter(f, hash), io.LimitReader(contextReader{ctx, src}, DocumentUploadLimit+1))
 	if err != nil {
-		return out, &uploadError{"read upload", err}
+		return out, obj, &uploadError{"read upload", err}
 	}
 	if n > DocumentUploadLimit {
-		return out, ErrUploadTooLarge
+		return out, obj, ErrUploadTooLarge
 	}
 	if n == 0 {
-		return out, ErrUploadEmpty
+		return out, obj, ErrUploadEmpty
 	}
-	if err := validateDocument(f, n, media); err != nil {
-		return out, err
+	if err := validateDocument(f, n, media, manual); err != nil {
+		return out, obj, err
 	}
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
-		return out, fmt.Errorf("rewind upload: %w", err)
+		return out, obj, fmt.Errorf("rewind upload: %w", err)
 	}
 	docID, err := uploadID()
 	if err != nil {
-		return out, err
+		return out, obj, err
 	}
 	attempt, err := uploadID()
 	if err != nil {
-		return out, err
+		return out, obj, err
 	}
 	key := "knowledge/" + scope.accountID + "/" + agentID + "/" + docID + "/1/" + attempt
-	obj, err := u.storage.Create(ctx, key, contextReader{ctx, f}, n, media)
+	obj, err = u.storage.Create(ctx, key, contextReader{ctx, f}, n, media)
 	if err != nil {
 		createErr := &uploadError{"create document object", err}
 		if obj.Key == key && obj.Token != "" {
-			return out, errors.Join(createErr, u.cleanup(ctx, obj))
+			return out, obj, errors.Join(createErr, u.cleanup(ctx, obj))
 		}
-		return out, createErr
+		return out, obj, createErr
 	}
 	if obj.Key != key || obj.Token == "" {
-		return out, errors.New("invalid document storage receipt")
+		return out, obj, errors.New("invalid document storage receipt")
 	}
-	out = DocumentUploadRecord{AccountID: scope.accountID, AgentID: agentID, DocumentID: docID, Version: 1, StorageKey: key}
-	if err := u.store.SaveUpload(ctx, out); err != nil {
-		if errors.Is(err, ErrUploadUncertain) {
-			return DocumentUploadRecord{}, err
-		}
-		return DocumentUploadRecord{}, errors.Join(fmt.Errorf("save document upload: %w", err), u.cleanup(ctx, obj))
-	}
-	return out, nil
+	out = DocumentUploadRecord{AccountID: scope.accountID, AgentID: agentID, DocumentID: docID, Version: 1, StorageKey: key, Hash: [32]byte(hash.Sum(nil)), Media: media}
+	return out, obj, nil
 }
 
 func (u *DocumentUploads) cleanup(ctx context.Context, obj DocumentObject) error {
@@ -168,7 +162,7 @@ func (r contextReader) Read(p []byte) (int, error) {
 	return r.r.Read(p)
 }
 
-func validateDocument(f *os.File, size int64, media string) error {
+func validateDocument(f *os.File, size int64, media string, manual bool) error {
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return fmt.Errorf("seek upload: %w", err)
 	}
@@ -188,7 +182,7 @@ func validateDocument(f *os.File, size int64, media string) error {
 		}
 	case "text/plain":
 		header, _ := bufio.NewReader(f).Peek(5)
-		if bytes.Equal(header, []byte("%PDF-")) || bytes.HasPrefix(header, []byte("PK\x03\x04")) {
+		if !manual && (bytes.Equal(header, []byte("%PDF-")) || bytes.HasPrefix(header, []byte("PK\x03\x04"))) {
 			return ErrUploadType
 		}
 		if _, err := f.Seek(0, io.SeekStart); err != nil {

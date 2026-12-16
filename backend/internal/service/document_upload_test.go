@@ -90,7 +90,7 @@ func (r uploadErrorReader) Read([]byte) (int, error) { return 0, r.err }
 func TestDocumentUploadValidation(t *testing.T) {
 	storage := &uploadTestStorage{}
 	store := &uploadTestStore{}
-	u := NewDocumentUploads(storage, store, uploadTestAgents{})
+	u := NewDocumentUploads(storage, uploadTestAgents{})
 	scope := Scope{accountID: uploadAccount, actorID: uploadAgent, role: "owner"}
 	readerErr := errors.New("reader failed")
 	cases := []struct {
@@ -111,7 +111,7 @@ func TestDocumentUploadValidation(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := u.Upload(t.Context(), scope, uploadAgent, tc.media, tc.reader)
+			_, err := uploadForTest(u, store, t.Context(), scope, uploadAgent, tc.media, tc.reader)
 			if !errors.Is(err, tc.want) || len(storage.objects) != 0 {
 				t.Fatalf("got %v, objects %d", err, len(storage.objects))
 			}
@@ -119,7 +119,7 @@ func TestDocumentUploadValidation(t *testing.T) {
 	}
 	for _, size := range []int{1, int(DocumentUploadLimit)} {
 		data := bytes.Repeat([]byte("a"), size)
-		rec, err := u.Upload(t.Context(), scope, uploadAgent, "text/plain", bytes.NewReader(data))
+		rec, err := uploadForTest(u, store, t.Context(), scope, uploadAgent, "text/plain", bytes.NewReader(data))
 		if err != nil || !bytes.Equal(storage.objects[rec.StorageKey], data) || rec != store.last {
 			t.Fatalf("size %d: %v", size, err)
 		}
@@ -136,23 +136,23 @@ func (zeroUploadReader) Read(p []byte) (int, error) {
 func TestDocumentUploadScopeAndCompensation(t *testing.T) {
 	storage := &uploadTestStorage{}
 	store := &uploadTestStore{}
-	u := NewDocumentUploads(storage, store, uploadTestAgents{})
+	u := NewDocumentUploads(storage, uploadTestAgents{})
 	scope := Scope{accountID: uploadAccount, actorID: uploadAgent, role: "admin"}
 	for _, agent := range []string{uploadAgent, uploadOtherAgent} {
-		rec, err := u.Upload(t.Context(), scope, agent, "text/plain", strings.NewReader("original"))
+		rec, err := uploadForTest(u, store, t.Context(), scope, agent, "text/plain", strings.NewReader("original"))
 		if err != nil || !strings.HasPrefix(rec.StorageKey, "knowledge/"+uploadAccount+"/"+agent+"/") {
 			t.Fatal("scope upload", err)
 		}
 	}
 	other := Scope{accountID: uploadOtherAccount, actorID: uploadAgent, role: "owner"}
-	if _, err := u.Upload(t.Context(), other, uploadAgent, "text/plain", strings.NewReader("x")); !errors.Is(err, ErrAgentNotFound) {
+	if _, err := uploadForTest(u, store, t.Context(), other, uploadAgent, "text/plain", strings.NewReader("x")); !errors.Is(err, ErrAgentNotFound) {
 		t.Fatal("foreign agent", err)
 	}
-	if _, err := u.Upload(t.Context(), scope, "../../foreign", "text/plain", strings.NewReader("x")); !errors.Is(err, ErrAgentNotFound) {
+	if _, err := uploadForTest(u, store, t.Context(), scope, "../../foreign", "text/plain", strings.NewReader("x")); !errors.Is(err, ErrAgentNotFound) {
 		t.Fatal("path accepted", err)
 	}
 	scope.role = "member"
-	if _, err := u.Upload(t.Context(), scope, uploadAgent, "text/plain", strings.NewReader("x")); !errors.Is(err, ErrForbidden) {
+	if _, err := uploadForTest(u, store, t.Context(), scope, uploadAgent, "text/plain", strings.NewReader("x")); !errors.Is(err, ErrForbidden) {
 		t.Fatal("role accepted", err)
 	}
 	scope.role = "owner"
@@ -160,18 +160,18 @@ func TestDocumentUploadScopeAndCompensation(t *testing.T) {
 	cleanupErr := errors.New("cleanup failed")
 	ctx, cancel := context.WithCancel(t.Context())
 	store.err, store.cancel = sqlErr, cancel
-	_, err := u.Upload(ctx, scope, uploadAgent, "text/plain", strings.NewReader("new"))
+	_, err := uploadForTest(u, store, ctx, scope, uploadAgent, "text/plain", strings.NewReader("new"))
 	if !errors.Is(err, sqlErr) || len(storage.objects) != 2 || storage.deleted != store.last.StorageKey {
 		t.Fatal("cleanup failed", err)
 	}
 	store.cancel = nil
 	storage.deleteErr = cleanupErr
-	_, err = u.Upload(t.Context(), scope, uploadAgent, "text/plain", strings.NewReader("new"))
+	_, err = uploadForTest(u, store, t.Context(), scope, uploadAgent, "text/plain", strings.NewReader("new"))
 	if !errors.Is(err, sqlErr) || !errors.Is(err, cleanupErr) || len(storage.objects) != 3 {
 		t.Fatal("lost cleanup cause", err)
 	}
 	store.err = ErrUploadUncertain
-	_, err = u.Upload(t.Context(), scope, uploadAgent, "text/plain", strings.NewReader("new"))
+	_, err = uploadForTest(u, store, t.Context(), scope, uploadAgent, "text/plain", strings.NewReader("new"))
 	if !errors.Is(err, ErrUploadUncertain) || len(storage.objects) != 4 {
 		t.Fatal("uncertain commit deleted", err)
 	}
@@ -186,15 +186,15 @@ func TestDocumentUploadStorageAndCancellation(t *testing.T) {
 	failure := errors.New("storage failed")
 	storage := &uploadTestStorage{createErr: failure}
 	store := &uploadTestStore{}
-	u := NewDocumentUploads(storage, store, uploadTestAgents{})
+	u := NewDocumentUploads(storage, uploadTestAgents{})
 	scope := Scope{accountID: uploadAccount, actorID: uploadAgent, role: "owner"}
-	_, err := u.Upload(t.Context(), scope, uploadAgent, "application/pdf", strings.NewReader("%PDF-1.7\n%%EOF"))
+	_, err := uploadForTest(u, store, t.Context(), scope, uploadAgent, "application/pdf", strings.NewReader("%PDF-1.7\n%%EOF"))
 	if !errors.Is(err, failure) || store.last.DocumentID != "" {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	_, err = u.Upload(ctx, scope, uploadAgent, "text/plain", strings.NewReader("abc"))
+	_, err = uploadForTest(u, store, ctx, scope, uploadAgent, "text/plain", strings.NewReader("abc"))
 	if !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
@@ -219,9 +219,10 @@ func TestDocumentUploadWord(t *testing.T) {
 		t.Fatal(err)
 	}
 	storage := &uploadTestStorage{}
-	u := NewDocumentUploads(storage, &uploadTestStore{}, uploadTestAgents{})
+	store := &uploadTestStore{}
+	u := NewDocumentUploads(storage, uploadTestAgents{})
 	scope := Scope{accountID: uploadAccount, actorID: uploadAgent, role: "owner"}
-	rec, err := u.Upload(t.Context(), scope, uploadAgent, wordType, bytes.NewReader(b.Bytes()))
+	rec, err := uploadForTest(u, store, t.Context(), scope, uploadAgent, wordType, bytes.NewReader(b.Bytes()))
 	if err != nil || !bytes.Equal(storage.objects[rec.StorageKey], b.Bytes()) {
 		t.Fatal("word upload", err)
 	}
@@ -232,15 +233,29 @@ func TestDocumentUploadFinalizeFailure(t *testing.T) {
 	cleanupFailure := errors.New("delete secret")
 	storage := &uploadTestStorage{finalizeErr: failure}
 	store := &uploadTestStore{}
-	u := NewDocumentUploads(storage, store, uploadTestAgents{})
+	u := NewDocumentUploads(storage, uploadTestAgents{})
 	scope := Scope{accountID: uploadAccount, actorID: uploadAgent, role: "owner"}
-	_, err := u.Upload(t.Context(), scope, uploadAgent, "text/plain", strings.NewReader("abc"))
+	_, err := uploadForTest(u, store, t.Context(), scope, uploadAgent, "text/plain", strings.NewReader("abc"))
 	if !errors.Is(err, failure) || len(storage.objects) != 0 || store.last.DocumentID != "" {
 		t.Fatal("finalize cleanup", err)
 	}
 	storage.deleteErr = cleanupFailure
-	_, err = u.Upload(t.Context(), scope, uploadAgent, "text/plain", strings.NewReader("abc"))
+	_, err = uploadForTest(u, store, t.Context(), scope, uploadAgent, "text/plain", strings.NewReader("abc"))
 	if !errors.Is(err, failure) || !errors.Is(err, cleanupFailure) || strings.Contains(err.Error(), "secret") {
 		t.Fatal("unsafe or missing error", err)
 	}
+}
+
+func uploadForTest(u *DocumentUploads, store *uploadTestStore, ctx context.Context, scope Scope, agent, media string, src io.Reader) (DocumentUploadRecord, error) {
+	out, obj, err := u.Prepare(ctx, scope, agent, media, src, false)
+	if err != nil {
+		return DocumentUploadRecord{}, err
+	}
+	if err := store.SaveUpload(ctx, out); err != nil {
+		if errors.Is(err, ErrUploadUncertain) {
+			return DocumentUploadRecord{}, err
+		}
+		return DocumentUploadRecord{}, errors.Join(err, u.cleanup(ctx, obj))
+	}
+	return out, nil
 }
