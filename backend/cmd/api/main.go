@@ -102,6 +102,7 @@ func run(logger *slog.Logger) (err error) {
 	}
 	var auth *handlers.AuthHandler
 	var agents *handlers.AgentHandler
+	var documents *handlers.DocumentHandler
 	var widgetConfigs *handlers.WidgetConfigHandler
 	var widgetSessions *handlers.WidgetSessionHandler
 	var chat *handlers.ChatHandler
@@ -115,6 +116,7 @@ func run(logger *slog.Logger) (err error) {
 		auth = handlers.NewAuthHandler(authService, cfg.AuthOrigin, cfg.AuthAllowInsecureHTTP)
 		agentStore := repository.NewAgents(pool)
 		audit := service.NewAudit(repository.NewAudit())
+		documents = handlers.NewDocumentHandler(authService, service.NewDocuments(pool, repository.NewDocumentUploads(pool), nil, agentStore, audit, cfg.AgentCursorKey), cfg.AuthOrigin)
 		auditEvents = handlers.NewAuditHandler(authService, service.NewAuditRead(pool, repository.NewAuditReader(pool), audit, cfg.AgentCursorKey), cfg.AuthOrigin)
 		widgetConfigs = handlers.NewWidgetConfigHandler(authService, service.NewWidgetConfigs(pool, repository.NewWidgetConfigs(pool), agentStore, audit), cfg.AuthOrigin)
 		quota := repository.NewQuota(pool)
@@ -145,7 +147,7 @@ func run(logger *slog.Logger) (err error) {
 		}()
 	}
 	server := &http.Server{
-		Handler:           handlers.NewHandler(health, auth, agents, widgetConfigs, chat, packages, auditEvents, support, visitorContacts, widgetSessions),
+		Handler:           handlers.NewHandler(health, auth, agents, documents, widgetConfigs, chat, packages, auditEvents, support, visitorContacts, widgetSessions),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,
