@@ -1,0 +1,14 @@
+BEGIN;
+DROP VIEW visible_document_versions;
+DROP VIEW job_outbox_messages;
+ALTER TABLE document_versions DROP COLUMN current_job_id, DROP COLUMN knowledge_revision;
+ALTER TABLE coverage_runs DROP COLUMN current_job_id;
+DROP TABLE job_inbox;
+DROP TABLE job_outbox;
+DROP TABLE jobs;
+DROP FUNCTION guard_job_identity();
+DROP TABLE coverage_runs;
+ALTER TABLE documents DROP CONSTRAINT documents_current_version_fk;
+DROP TABLE document_versions;
+DROP TABLE documents;
+COMMIT;
