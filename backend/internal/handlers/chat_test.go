@@ -644,10 +644,19 @@ func TestChatHTTPGenerationReplayReadinessAndQuotaSQL(t *testing.T) {
 	assertRows(1, 1, 1, 1)
 
 	setChatAgentReady(t, f, agent)
+	errorSchema := contract(t, "openapi.yaml").Components.Schemas["APIError"].Value
 	for i := 0; i < 2; i++ {
 		exhausted := send("quota", "Новый вопрос")
 		expectAgentStatus(t, exhausted, 422)
-		if !strings.Contains(string(exhausted.body), `"code":"package_limit_exhausted"`) {
+		var payload map[string]any
+		if err := json.Unmarshal(exhausted.body, &payload); err != nil {
+			t.Fatal(err)
+		}
+		if err := errorSchema.VisitJSON(payload); err != nil {
+			t.Fatalf("quota error does not match APIError: %v", err)
+		}
+		if payload["code"] != "package_limit_exhausted" || payload["request_id"] != exhausted.header.Get("X-Request-ID") ||
+			exhausted.header.Get("Cache-Control") != "no-store" || exhausted.header.Get("Content-Type") != "application/json" {
 			t.Fatalf("unexpected quota error: %s", exhausted.body)
 		}
 	}
