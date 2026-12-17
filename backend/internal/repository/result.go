@@ -12,10 +12,22 @@ import (
 
 func (r *DocumentUploads) ApplyResult(ctx context.Context, tx *sql.Tx, msg messaging.Message) (bool, error) {
 	inserted, err := RecordResult(ctx, tx, msg)
-	if err != nil || !inserted {
+	if err != nil {
 		return false, err
 	}
 	event := msg.EventType[:len(msg.EventType)-len(msg.Status)-1]
+	indexed := msg.Status == "completed" && (event == "document.index" || event == "document.reindex")
+	if !inserted {
+		if indexed {
+			return false, activateIndexedRevision(ctx, tx, msg.AccountID, msg.AgentID)
+		}
+		return false, nil
+	}
+	if indexed {
+		if err := checkIndexedChunks(ctx, tx, msg); err != nil {
+			return false, err
+		}
+	}
 	var code string
 	if len(msg.ErrorCode) > 0 {
 		if err := json.Unmarshal(msg.ErrorCode, &code); err != nil {
@@ -73,6 +85,11 @@ func (r *DocumentUploads) ApplyResult(ctx context.Context, tx *sql.Tx, msg messa
 		msg.JobID, msg.Status, jobCode, msg.Attempt)
 	if err := checkResultUpdate(res, err); err != nil {
 		return false, err
+	}
+	if indexed || msg.Status == "completed" && event == "document.delete" {
+		if err := activateIndexedRevision(ctx, tx, msg.AccountID, msg.AgentID); err != nil {
+			return false, err
+		}
 	}
 	return true, nil
 }
