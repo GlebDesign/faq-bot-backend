@@ -23,12 +23,13 @@ type applier interface {
 type Consumer struct {
 	url          string
 	exchangeType string
+	documentDLQ  string
 	apply        applier
 	log          *slog.Logger
 }
 
-func New(url, exchangeType string, apply applier, log *slog.Logger) *Consumer {
-	return &Consumer{url: url, exchangeType: exchangeType, apply: apply, log: log}
+func New(url, exchangeType, documentDLQ string, apply applier, log *slog.Logger) *Consumer {
+	return &Consumer{url: url, exchangeType: exchangeType, documentDLQ: documentDLQ, apply: apply, log: log}
 }
 
 func (c *Consumer) Run(ctx context.Context) {
@@ -101,6 +102,13 @@ func (c *Consumer) consume(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	var rejectedJobs <-chan amqp.Delivery
+	if c.documentDLQ != "" {
+		rejectedJobs, err = ch.Consume(c.documentDLQ, "", false, false, false, false, nil)
+		if err != nil {
+			return err
+		}
+	}
 	for {
 		select {
 		case <-ctx.Done():
@@ -110,6 +118,13 @@ func (c *Consumer) consume(ctx context.Context) error {
 				return errors.New("result delivery closed")
 			}
 			if err := c.handle(ctx, ch, returns, confirms, d); err != nil {
+				return err
+			}
+		case d, ok := <-rejectedJobs:
+			if !ok {
+				return errors.New("document dead letter delivery closed")
+			}
+			if err := c.recoverDocument(ctx, ch, returns, confirms, d); err != nil {
 				return err
 			}
 		}

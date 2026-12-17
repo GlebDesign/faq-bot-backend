@@ -31,6 +31,7 @@ type Config struct {
 	ShutdownTimeout         time.Duration
 	AMQPURL                 string
 	AMQPResultsExchangeType string
+	AMQPDocumentJobsDLQ     string
 	DocumentStorage         string
 	AIAddress               string
 	AIServerName            string
@@ -78,6 +79,11 @@ func Load() (Config, error) {
 		}
 	}
 	c.AMQPURL = os.Getenv("AMQP_URL")
+	c.AMQPDocumentJobsDLQ = os.Getenv("AMQP_DOCUMENT_JOBS_DLQ")
+	if c.AMQPDocumentJobsDLQ != "" && (c.AMQPURL == "" ||
+		c.AMQPDocumentJobsDLQ == "faq.go-job-results" || c.AMQPDocumentJobsDLQ == "faq.go-job-results.dlq") {
+		return Config{}, errors.New("AMQP_DOCUMENT_JOBS_DLQ requires AMQP_URL and a separate document work dead-letter queue")
+	}
 	c.AMQPResultsExchangeType = "direct"
 	if kind, ok := os.LookupEnv("AMQP_RESULTS_EXCHANGE_TYPE"); ok {
 		if kind != "direct" && kind != "topic" {
