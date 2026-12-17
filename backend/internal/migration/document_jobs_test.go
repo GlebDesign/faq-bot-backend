@@ -80,6 +80,7 @@ func TestDocumentJobs(t *testing.T) {
 	}
 	exec("INSERT INTO jobs(id,operation_id,schema_version,event_type,account_id,agent_id,document_id,document_version,request_id,trace_id,knowledge_revision,attempt) VALUES($1,$2,1,'document.index',$3,$4,$5,1,'r','t',1,2)", chatID(9), chatID(8), chatID(1), chatID(3), chatID(6))
 
+	exec("DELETE FROM document_versions WHERE version=2")
 	exec("UPDATE document_versions SET status='processing' WHERE version=1")
 	msg := messaging.Message{SchemaVersion: 1, EventType: "document.index.completed", Status: "completed", JobID: chatID(7), OperationID: chatID(8), AccountID: chatID(1), AgentID: chatID(3), DocumentID: chatID(6), DocumentVersion: 1, KnowledgeRevision: 1, Attempt: 1, RequestID: "r", TraceID: "t"}
 	record := func() (bool, error) {
