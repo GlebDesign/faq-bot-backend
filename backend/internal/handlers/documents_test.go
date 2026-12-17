@@ -22,6 +22,8 @@ import (
 	"faqbot/backend/internal/repository"
 	"faqbot/backend/internal/service"
 	"faqbot/backend/internal/storage/memory"
+	"faqbot/backend/internal/storage/postgres"
+
 	"github.com/santhosh-tekuri/jsonschema/v5"
 )
 
@@ -100,6 +102,67 @@ func documentMultipart(t *testing.T, name, media string, data []byte) (string, s
 		t.Fatal(err)
 	}
 	return buf.String(), w.FormDataContentType()
+}
+
+func TestDocumentOriginalPersistsAndReplayKeepsOneObject(t *testing.T) {
+	f := newAgentFixture(t)
+	storage := postgres.NewOriginals(f.pool)
+	docs := service.NewDocuments(f.pool, repository.NewDocumentUploads(f.pool), storage, f.store, f.audit, agentCursorKey)
+	f.server.Close()
+	f.server = httptest.NewServer(NewHandler(&Health{}, NewAuthHandler(f.auth, agentOrigin, true), NewAgentHandler(f.auth, f.agents, agentOrigin), NewDocumentHandler(f.auth, docs, agentOrigin)))
+	t.Cleanup(f.server.Close)
+
+	owner := f.login(t, "document-original-owner@example.org")
+	agent := documentAgent(t, f, owner, "agent-original")
+	path := "/api/v1/agents/" + agent + "/documents/upload"
+	raw := []byte("Доставка в Москву стоит 500 рублей.\n")
+	body, contentType := documentMultipart(t, "delivery.txt", "text/plain", raw)
+	headers := map[string]string{"Content-Type": contentType}
+	first := f.request(t, owner, "POST", path, body, "upload", "", headers)
+	expectAgentStatus(t, first, 202)
+	doc := decodeAgentResponse[service.Document](t, first)
+	replay := f.request(t, owner, "POST", path, body, "upload", "", headers)
+	expectAgentStatus(t, replay, 202)
+	if decodeAgentResponse[service.Document](t, replay).ID != doc.ID {
+		t.Fatal("duplicate HTTP upload created a second document")
+	}
+
+	var key, token, media string
+	var content []byte
+	err := f.pool.QueryRowContext(t.Context(), `SELECT o.storage_key, o.receipt, o.media_type, o.content
+ FROM document_versions v JOIN document_originals o USING (storage_key)
+ WHERE v.document_id=$1 AND v.version=1`, doc.ID).Scan(&key, &token, &media, &content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if media != "text/plain" || !bytes.Equal(content, raw) {
+		t.Fatal("stored original differs from upload")
+	}
+	if _, err := storage.Create(t.Context(), key, strings.NewReader("wrong"), 5, "text/plain"); err == nil {
+		t.Fatal("stored original was overwritten")
+	}
+	if err := storage.Delete(t.Context(), service.DocumentObject{Key: key, Token: token}); err != nil {
+		t.Fatal(err)
+	}
+	if f.count(t, "document_originals") != 1 || f.count(t, "job_outbox") != 1 {
+		t.Fatal("the linked original and outbox job must survive replay and cleanup")
+	}
+	unlinked, err := storage.Create(t.Context(), key+"/unlinked", bytes.NewReader(raw), int64(len(raw)), "text/plain")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := storage.Delete(t.Context(), service.DocumentObject{Key: unlinked.Key, Token: token}); err != nil {
+		t.Fatal(err)
+	}
+	if f.count(t, "document_originals") != 2 {
+		t.Fatal("a different receipt removed the original")
+	}
+	if err := storage.Delete(t.Context(), unlinked); err != nil {
+		t.Fatal(err)
+	}
+	if f.count(t, "document_originals") != 1 {
+		t.Fatal("the unlinked original was not cleaned up")
+	}
 }
 
 func TestDocumentsHTTPAtomicReplayAndScopeSQL(t *testing.T) {

@@ -48,7 +48,7 @@ func checkAPIStartupAndShutdown(t *testing.T, authEnv []string) {
 	env := slices.DeleteFunc(cmd.Environ(), func(entry string) bool {
 		name, _, _ := strings.Cut(entry, "=")
 		switch name {
-		case "DATABASE_URL", "SUPABASE_URL", "SUPABASE_KEY", "AUTH_ORIGIN", "AUTH_ALLOW_INSECURE_HTTP", "AGENT_CURSOR_KEY":
+		case "DATABASE_URL", "DOCUMENT_STORAGE", "AMQP_URL", "AMQP_RESULTS_EXCHANGE_TYPE", "SUPABASE_URL", "SUPABASE_KEY", "AUTH_ORIGIN", "AUTH_ALLOW_INSECURE_HTTP", "AGENT_CURSOR_KEY":
 			return true
 		default:
 			return false

@@ -16,24 +16,26 @@ const (
 )
 
 type Config struct {
-	AgentCursorKey        []byte
-	AuthEnabled           bool
-	SupabaseURL           string
-	SupabaseKey           string
-	AuthOrigin            string
-	AuthAllowInsecureHTTP bool
-	DatabaseURL           string
-	MigrationsPath        string
-	TrialRequests         int
-	TrialDays             int
-	Environment           string
-	ListenAddr            string
-	ShutdownTimeout       time.Duration
-	AMQPURL               string
-	AIAddress             string
-	AIServerName          string
-	AITLSDir              string
-	AITimeout             time.Duration
+	AgentCursorKey          []byte
+	AuthEnabled             bool
+	SupabaseURL             string
+	SupabaseKey             string
+	AuthOrigin              string
+	AuthAllowInsecureHTTP   bool
+	DatabaseURL             string
+	MigrationsPath          string
+	TrialRequests           int
+	TrialDays               int
+	Environment             string
+	ListenAddr              string
+	ShutdownTimeout         time.Duration
+	AMQPURL                 string
+	AMQPResultsExchangeType string
+	DocumentStorage         string
+	AIAddress               string
+	AIServerName            string
+	AITLSDir                string
+	AITimeout               time.Duration
 }
 
 func Load() (Config, error) {
@@ -73,6 +75,13 @@ func Load() (Config, error) {
 		}
 	}
 	c.AMQPURL = os.Getenv("AMQP_URL")
+	c.AMQPResultsExchangeType = "direct"
+	if kind, ok := os.LookupEnv("AMQP_RESULTS_EXCHANGE_TYPE"); ok {
+		if kind != "direct" && kind != "topic" {
+			return Config{}, errors.New("AMQP_RESULTS_EXCHANGE_TYPE must be direct or topic")
+		}
+		c.AMQPResultsExchangeType = kind
+	}
 	c.AIAddress = os.Getenv("AI_ADDRESS")
 	c.AIServerName = os.Getenv("AI_SERVER_NAME")
 	c.AITLSDir = os.Getenv("AI_TLS_DIR")
@@ -116,6 +125,10 @@ func Load() (Config, error) {
 			}
 			*setting.dest = int(n)
 		}
+	}
+	c.DocumentStorage = os.Getenv("DOCUMENT_STORAGE")
+	if c.DocumentStorage != "" && c.DocumentStorage != "postgres" {
+		return Config{}, errors.New("DOCUMENT_STORAGE must be postgres or empty")
 	}
 	if c.TrialDays > 36500 {
 		return Config{}, errors.New("TRIAL_DAYS must be at most 36500")

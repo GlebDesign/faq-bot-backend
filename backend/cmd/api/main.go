@@ -28,6 +28,7 @@ import (
 	"faqbot/backend/internal/repository"
 	"faqbot/backend/internal/resultconsumer"
 	"faqbot/backend/internal/service"
+	"faqbot/backend/internal/storage/postgres"
 )
 
 func main() {
@@ -58,6 +59,9 @@ func run(logger *slog.Logger) (err error) {
 	cfg, err := config.Load()
 	if err != nil {
 		return err
+	}
+	if cfg.DocumentStorage == "postgres" && (cfg.DatabaseURL == "" || cfg.AMQPURL == "") {
+		return errors.New("DOCUMENT_STORAGE=postgres requires DATABASE_URL and AMQP_URL")
 	}
 	var aiRPC *aiclient.Client
 	var aiGenerator *aigeneration.Generator
@@ -107,7 +111,7 @@ func run(logger *slog.Logger) (err error) {
 		consumerDone := make(chan struct{})
 		go func() {
 			defer close(consumerDone)
-			resultconsumer.New(cfg.AMQPURL, results, logger).Run(consumerCtx)
+			resultconsumer.New(cfg.AMQPURL, cfg.AMQPResultsExchangeType, results, logger).Run(consumerCtx)
 		}()
 		defer func() {
 			stopConsumer()
@@ -150,7 +154,11 @@ func run(logger *slog.Logger) (err error) {
 		auth = handlers.NewAuthHandler(authService, cfg.AuthOrigin, cfg.AuthAllowInsecureHTTP)
 		agentStore := repository.NewAgents(pool)
 		audit := service.NewAudit(repository.NewAudit())
-		documents = handlers.NewDocumentHandler(authService, service.NewDocuments(pool, repository.NewDocumentUploads(pool), nil, agentStore, audit, cfg.AgentCursorKey), cfg.AuthOrigin)
+		var originals service.DocumentStorage
+		if cfg.DocumentStorage == "postgres" {
+			originals = postgres.NewOriginals(pool)
+		}
+		documents = handlers.NewDocumentHandler(authService, service.NewDocuments(pool, repository.NewDocumentUploads(pool), originals, agentStore, audit, cfg.AgentCursorKey), cfg.AuthOrigin)
 		auditEvents = handlers.NewAuditHandler(authService, service.NewAuditRead(pool, repository.NewAuditReader(pool), audit, cfg.AgentCursorKey), cfg.AuthOrigin)
 		widgetConfigs = handlers.NewWidgetConfigHandler(authService, service.NewWidgetConfigs(pool, repository.NewWidgetConfigs(pool), agentStore, audit), cfg.AuthOrigin)
 		quota := repository.NewQuota(pool)

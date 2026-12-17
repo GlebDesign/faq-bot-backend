@@ -38,9 +38,14 @@ claim старое поколение больше не может измени�
 При непустом AMQP_URL API запускает relay. Для этого требуется DATABASE_URL.
 Publisher подключается к брокеру при публикации. При пустом AMQP_URL relay
 не запускается. URL содержит секреты, его нельзя выводить в журнал.
-Топология RabbitMQ должна быть подготовлена отдельно. При shutdown relay
-останавливается до закрытия publisher и SQL pool. Подключение production
-хранилища документов остаётся отдельной задачей SRE-007.
+В том же vhost нужно заранее создать `faq.jobs`, очередь AI и привязки
+`document.index`, `document.reindex`, `document.delete` и `coverage.run`.
+Consumer результатов объявляет долговечный `faq.job-results` с типом
+`direct` по умолчанию. Если в vhost уже используется долговечный `topic`,
+укажите `AMQP_RESULTS_EXCHANGE_TYPE=topic`. Оба типа используют точные
+привязки `jobs.completed` и `jobs.failed`. Тип существующего обменника
+RabbitMQ не меняет. При завершении API relay останавливается до закрытия
+publisher и SQL pool.
 
 ## Проверки
 
