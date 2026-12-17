@@ -3,15 +3,12 @@ package handlers
 import (
 	"context"
 	"crypto/subtle"
-	"encoding/json"
 	"errors"
 	"io"
-	"mime"
 	"net/http"
 	"path/filepath"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"faqbot/backend/internal/service"
 )
@@ -116,56 +113,7 @@ func (h *DocumentHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch action {
 	case "create":
-		media, _, e := mime.ParseMediaType(r.Header.Get("Content-Type"))
-		if e != nil || media != "application/json" {
-			h.writeError(w, service.ErrInvalidDocument)
-			return
-		}
-		raw, e := io.ReadAll(http.MaxBytesReader(w, r.Body, 2<<20))
-		if e != nil || !utf8.Valid(raw) || !validJSONSurrogates(raw) {
-			h.writeError(w, service.ErrInvalidDocument)
-			return
-		}
-		var in struct {
-			Name string
-			Text string
-		}
-		dec := json.NewDecoder(strings.NewReader(string(raw)))
-		tok, e := dec.Token()
-		if e != nil || tok != json.Delim('{') {
-			h.writeError(w, service.ErrInvalidDocument)
-			return
-		}
-		fields := map[string]string{}
-		for dec.More() {
-			tok, e := dec.Token()
-			k, ok := tok.(string)
-			if e != nil || !ok || (k != "name" && k != "text") {
-				h.writeError(w, service.ErrInvalidDocument)
-				return
-			}
-			if _, exists := fields[k]; exists {
-				h.writeError(w, service.ErrInvalidDocument)
-				return
-			}
-			var v *string
-			if dec.Decode(&v) != nil || v == nil {
-				h.writeError(w, service.ErrInvalidDocument)
-				return
-			}
-			fields[k] = *v
-		}
-		if _, e := dec.Token(); e != nil || len(fields) != 2 || dec.Decode(new(any)) != io.EOF {
-			h.writeError(w, service.ErrInvalidDocument)
-			return
-		}
-		in.Name, in.Text = fields["name"], fields["text"]
-		out, e := h.documents.Create(r.Context(), scope, agent, key, in.Name, in.Text)
-		if e != nil {
-			h.writeError(w, e)
-			return
-		}
-		writeJSON(w, 202, out)
+		h.create(w, r, scope, agent, key)
 	case "upload":
 		r.Body = http.MaxBytesReader(w, r.Body, service.DocumentUploadLimit+(64<<10))
 		if err := r.ParseMultipartForm(1 << 20); err != nil {
@@ -252,6 +200,21 @@ func (h *DocumentHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, 202, out)
 	}
+}
+
+func (h *DocumentHandler) create(w http.ResponseWriter, r *http.Request, scope service.Scope, agent, key string) {
+	fields := readJSONObject(w, r, 2<<20)
+	var name, text string
+	if len(fields) != 2 || !decodeString(fields["name"], &name) || !decodeString(fields["text"], &text) {
+		h.writeError(w, service.ErrInvalidDocument)
+		return
+	}
+	doc, err := h.documents.Create(r.Context(), scope, agent, key, name, text)
+	if err != nil {
+		h.writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, doc)
 }
 
 func (h *DocumentHandler) writeError(w http.ResponseWriter, err error) {

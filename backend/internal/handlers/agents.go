@@ -4,15 +4,12 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
-	"encoding/json"
 	"errors"
 	"io"
-	"mime"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"faqbot/backend/internal/models"
 	"faqbot/backend/internal/service"
@@ -181,47 +178,15 @@ func (a *AgentHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 func decodeAgent(w http.ResponseWriter, r *http.Request) (models.AgentInput, error) {
-	var out models.AgentInput
-	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || media != "application/json" {
-		return out, service.ErrInvalidAgent
+	fields := readJSONObject(w, r, 1<<20)
+	var in models.AgentInput
+	if len(fields) != 3 || !decodeString(fields["name"], &in.Name) ||
+		!decodeString(fields["website"], &in.Website) || !decodeString(fields["description"], &in.Description) {
+		return models.AgentInput{}, service.ErrInvalidAgent
 	}
-	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
-	if err != nil || !utf8.Valid(raw) || !validJSONSurrogates(raw) {
-		return out, service.ErrInvalidAgent
-	}
-	dec := json.NewDecoder(strings.NewReader(string(raw)))
-	token, err := dec.Token()
-	if err != nil || token != json.Delim('{') {
-		return out, service.ErrInvalidAgent
-	}
-	fields := map[string]string{}
-	for dec.More() {
-		token, err := dec.Token()
-		if err != nil {
-			return out, service.ErrInvalidAgent
-		}
-		key, ok := token.(string)
-		if !ok || (key != "name" && key != "website" && key != "description") {
-			return out, service.ErrInvalidAgent
-		}
-		if _, exists := fields[key]; exists {
-			return out, service.ErrInvalidAgent
-		}
-		var value *string
-		if err := dec.Decode(&value); err != nil || value == nil {
-			return out, service.ErrInvalidAgent
-		}
-		fields[key] = *value
-	}
-	if _, err := dec.Token(); err != nil {
-		return out, service.ErrInvalidAgent
-	}
-	if err := dec.Decode(new(any)); !errors.Is(err, io.EOF) || len(fields) != 3 {
-		return out, service.ErrInvalidAgent
-	}
-	return models.AgentInput{Name: fields["name"], Website: fields["website"], Description: fields["description"]}, nil
+	return in, nil
 }
+
 func (a *AgentHandler) writeAgent(w http.ResponseWriter, status int, agent models.Agent) {
 	w.Header().Set("ETag", `"`+strconv.FormatInt(agent.Revision, 10)+`"`)
 	writeJSON(w, status, agent)
@@ -257,42 +222,4 @@ func (a *AgentHandler) writeError(w http.ResponseWriter, err error) {
 		message = "Ключ операции уже использован"
 	}
 	writeError(w, status, code, message)
-}
-
-func validJSONSurrogates(raw []byte) bool {
-	for i := 0; i < len(raw); i++ {
-		if raw[i] != '\\' {
-			continue
-		}
-		i++
-		if i >= len(raw) {
-			return false
-		}
-		if raw[i] != 'u' {
-			continue
-		}
-		if i+4 >= len(raw) {
-			return false
-		}
-		code, err := strconv.ParseUint(string(raw[i+1:i+5]), 16, 16)
-		if err != nil {
-			return false
-		}
-		i += 4
-		if code >= 0xdc00 && code <= 0xdfff {
-			return false
-		}
-		if code < 0xd800 || code > 0xdbff {
-			continue
-		}
-		if i+6 >= len(raw) || raw[i+1] != '\\' || raw[i+2] != 'u' {
-			return false
-		}
-		low, err := strconv.ParseUint(string(raw[i+3:i+7]), 16, 16)
-		if err != nil || low < 0xdc00 || low > 0xdfff {
-			return false
-		}
-		i += 6
-	}
-	return true
 }

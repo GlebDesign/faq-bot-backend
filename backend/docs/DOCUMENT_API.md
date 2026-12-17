@@ -4,7 +4,9 @@
 X-CSRF-Token и Idempotency-Key. Роль owner/admin проверяется по текущей
 сессии. Компания определяется сервером.
 
-- POST /api/v1/agents/{id}/documents принимает JSON с name и text.
+- POST /api/v1/agents/{id}/documents принимает один объект `application/json` размером до 2 МиБ.
+  Обязательные поля `name` и `text` содержат строки. Лишнее или повторное поле,
+  значение `null`, неверный UTF-8 или непарный суррогат Unicode приводят к HTTP 400.
 - POST /api/v1/agents/{id}/documents/upload принимает multipart с полем file.
   Поддерживаются PDF, DOCX и text/plain, включая TXT и MD, до 10 MiB.
 - GET /api/v1/agents/{id}/documents возвращает страницу документов.

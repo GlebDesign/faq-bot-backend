@@ -7,11 +7,9 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"mime"
 	"net/http"
 	"net/url"
 	"strconv"
-	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -284,58 +282,13 @@ func cabinetPage(raw string) (int, string, error) {
 }
 
 func decodeMessage(w http.ResponseWriter, r *http.Request) (dto.MessageCreate, error) {
-	var out dto.MessageCreate
-	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || media != "application/json" {
-		return out, service.ErrInvalidChat
+	fields := readJSONObject(w, r, 1<<20)
+	var in dto.MessageCreate
+	if len(fields) != 3 || string(fields["stream"]) != "false" ||
+		!decodeString(fields["conversation_id"], &in.ConversationID) || !decodeString(fields["message"], &in.Message) {
+		return dto.MessageCreate{}, service.ErrInvalidChat
 	}
-	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
-	if err != nil || !utf8.Valid(raw) || !validJSONSurrogates(raw) {
-		return out, service.ErrInvalidChat
-	}
-	dec := json.NewDecoder(strings.NewReader(string(raw)))
-	token, err := dec.Token()
-	if err != nil || token != json.Delim('{') {
-		return out, service.ErrInvalidChat
-	}
-	fields := make(map[string]bool, 3)
-	for dec.More() {
-		token, err := dec.Token()
-		if err != nil {
-			return out, service.ErrInvalidChat
-		}
-		key, ok := token.(string)
-		if !ok || fields[key] {
-			return out, service.ErrInvalidChat
-		}
-		fields[key] = true
-		switch key {
-		case "conversation_id", "message":
-			var value *string
-			if err := dec.Decode(&value); err != nil || value == nil {
-				return out, service.ErrInvalidChat
-			}
-			if key == "conversation_id" {
-				out.ConversationID = *value
-			} else {
-				out.Message = *value
-			}
-		case "stream":
-			var value *bool
-			if err := dec.Decode(&value); err != nil || value == nil || *value {
-				return out, service.ErrInvalidChat
-			}
-		default:
-			return out, service.ErrInvalidChat
-		}
-	}
-	if _, err := dec.Token(); err != nil {
-		return out, service.ErrInvalidChat
-	}
-	if err := dec.Decode(new(any)); !errors.Is(err, io.EOF) || len(fields) != 3 {
-		return out, service.ErrInvalidChat
-	}
-	return out, nil
+	return in, nil
 }
 
 func conversationDTO(c models.Conversation) dto.Conversation {

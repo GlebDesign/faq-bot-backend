@@ -177,7 +177,16 @@ func TestDocumentsHTTPAtomicReplayAndScopeSQL(t *testing.T) {
 	for _, headers := range []map[string]string{{"Origin": "https://evil.example"}, {"X-CSRF-Token": ""}, {"X-CSRF-Token": "wrong"}} {
 		expectAgentStatus(t, f.request(t, owner, "POST", path, body, "key", "", headers), 403)
 	}
-	for _, bad := range []string{`{"name":"FAQ","text":null}`, `{"Name":"FAQ","text":"x"}`, `{"name":"FAQ","name":"x","text":"x"}`, `{"name":"FAQ","text":"x","account_id":"x"}`, `{"name":"FAQ","text":""}`} {
+	for _, bad := range []string{
+		`{"name":"FAQ","text":null}`,
+		`{"name":"FAQ"}`,
+		`{"Name":"FAQ","text":"x"}`,
+		`{"name":"FAQ","name":"x","text":"x"}`,
+		`{"name":"FAQ","text":"x","account_id":"x"}`,
+		`{"name":"FAQ","text":""}`,
+		`{"name":"FAQ","text":"x"} {}`,
+		`{"name":"FAQ","text":"\ud800"}`,
+	} {
 		expectAgentStatus(t, f.request(t, owner, "POST", path, bad, "bad", "", nil), 400)
 	}
 	type result struct {
@@ -383,12 +392,6 @@ func TestDocumentUploadsHTTPTypesSQL(t *testing.T) {
 		res := f.request(t, owner, "POST", path, body, fmt.Sprint("upload", i), "", map[string]string{"Content-Type": ct})
 		expectAgentStatus(t, res, tc.status)
 	}
-}
-
-type documentAuditFailure struct{ err error }
-
-func (a documentAuditFailure) WriteInTx(context.Context, *sql.Tx, models.AuditActor, models.AuditEvent) error {
-	return a.err
 }
 
 func TestDocumentSQLFailuresCompensate(t *testing.T) {

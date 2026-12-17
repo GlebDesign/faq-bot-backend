@@ -1,16 +1,12 @@
 package handlers
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
-	"io"
-	"mime"
 	"net/http"
 	"time"
-	"unicode/utf8"
 
 	"faqbot/backend/internal/handlers/dto"
 	"faqbot/backend/internal/models"
@@ -140,18 +136,6 @@ func decodeSupportCreate(w http.ResponseWriter, r *http.Request) (models.Support
 		return models.SupportTicketCreate{}, false
 	}
 	return models.SupportTicketCreate{Category: in.Category, AgentID: in.AgentID, Description: in.Description}, true
-}
-
-func readJSONObject(w http.ResponseWriter, r *http.Request, maxBytes int64) map[string]json.RawMessage {
-	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || media != "application/json" {
-		return nil
-	}
-	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBytes))
-	if err != nil || !utf8.Valid(raw) || !validJSONSurrogates(raw) {
-		return nil
-	}
-	return decodeJSONObject(json.NewDecoder(bytes.NewReader(raw)))
 }
 
 func supportTicketDTO(item models.SupportTicket) dto.SupportTicket {

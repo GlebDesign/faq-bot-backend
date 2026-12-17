@@ -96,8 +96,7 @@ func (r *DocumentUploads) LockDocument(ctx context.Context, tx *sql.Tx, account,
 	var doc service.Document
 	var job, operation string
 	var attempt int64
-	var err error
-	err = tx.QueryRowContext(ctx, `SELECT `+documentColumns+`,v.current_job_id,j.operation_id,j.attempt
+	err := tx.QueryRowContext(ctx, `SELECT `+documentColumns+`,v.current_job_id,j.operation_id,j.attempt
  FROM documents d JOIN document_versions v ON (v.account_id,v.agent_id,v.document_id,v.version)=(d.account_id,d.agent_id,d.id,d.current_version)
  JOIN agents a ON (a.account_id,a.id)=(d.account_id,d.agent_id)
  JOIN jobs j ON j.id=v.current_job_id
