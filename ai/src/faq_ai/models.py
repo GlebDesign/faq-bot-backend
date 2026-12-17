@@ -43,6 +43,7 @@ class Source(StrictModel):
     score: float
     page: int = Field(default=0, ge=0)
     heading: str = Field(default="", max_length=200)
+    document_version: int = Field(default=0, ge=0)
 
 
 class Answer(StrictModel):

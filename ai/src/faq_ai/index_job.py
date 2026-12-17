@@ -34,17 +34,15 @@ def _unique_fields(pairs):
     return result
 
 
-class IndexJob(BaseModel):
+class Job(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
 
     schema_version: int = Field(ge=1, le=1)
-    event_type: Literal["document.index"]
+    event_type: str
     job_id: UUIDText
     operation_id: UUIDText
     account_id: UUIDText
     agent_id: UUIDText
-    document_id: UUIDText
-    document_version: Version
     knowledge_revision: Version
     request_id: CorrelationID
     trace_id: CorrelationID
@@ -58,24 +56,69 @@ class IndexJob(BaseModel):
         return value
 
     @classmethod
-    def decode(cls, body: bytes, routing_key: str) -> "IndexJob":
-        if routing_key != "document.index" or not 0 < len(body) <= MAX_JOB_BYTES:
+    def decode(cls, body: bytes, routing_key: str) -> "Job":
+        if not 0 < len(body) <= MAX_JOB_BYTES:
             raise InvalidIndexJob("Unexpected route or message size")
         try:
             data = json.loads(body.decode("utf-8"), object_pairs_hook=_unique_fields)
+            if not isinstance(data, dict) or data.get("event_type") != routing_key:
+                raise InvalidIndexJob("Unexpected route")
             return cls.model_validate(data)
         except (ValueError, RecursionError):
-            raise InvalidIndexJob("Invalid AMQP v1 document.index message") from None
+            raise InvalidIndexJob("Invalid AMQP v1 job message") from None
+
+    def _result(self, status, **fields):
+        return dict(self.model_dump(), event_type=f"{self.event_type}.{status}", status=status, **fields)
+
+    def failed(self, code="processing_failed"):
+        return self._result("failed", error_code=code)
+
+
+class IndexJob(Job):
+    event_type: Literal["document.index", "document.reindex"]
+    document_id: UUIDText
+    document_version: Version
 
     def completed(self, chunks_indexed: int) -> dict:
         if type(chunks_indexed) is not int or not 0 <= chunks_indexed <= MAX_INT64:
             raise ValueError("Invalid chunk count")
-        return dict(self.model_dump(), event_type="document.index.completed",
-                    status="completed", chunks_indexed=chunks_indexed)
+        return self._result("completed", chunks_indexed=chunks_indexed)
 
-    def failed(self) -> dict:
-        return dict(self.model_dump(), event_type="document.index.failed",
-                    status="failed", error_code="processing_failed")
+
+class DeleteJob(Job):
+    event_type: Literal["document.delete"]
+    document_id: UUIDText
+    document_version: Version
+
+    def completed(self):
+        return self._result("completed")
+
+    def failed(self, code="delete_failed"):
+        return self._result("failed", error_code=code)
+
+
+class CoverageJob(Job):
+    event_type: Literal["coverage.run"]
+    coverage_run_id: UUIDText
+
+    def completed(self, items):
+        if len(items) != 10:
+            raise ValueError("Coverage must contain ten items")
+        return self._result("completed", results=[
+            {"question": item["question"], "has_answer": item["covered"], "answer": item["answer"]}
+            for item in items
+        ])
+
+
+JOB_TYPES = {"document.index": IndexJob, "document.reindex": IndexJob,
+             "document.delete": DeleteJob, "coverage.run": CoverageJob}
+
+
+def decode_job(body: bytes, routing_key: str) -> Job:
+    job_type = JOB_TYPES.get(routing_key)
+    if job_type is None:
+        raise InvalidIndexJob("Unsupported job route")
+    return job_type.decode(body, routing_key)
 
 
 @dataclass(frozen=True)

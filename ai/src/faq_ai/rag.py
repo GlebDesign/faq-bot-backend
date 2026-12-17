@@ -6,6 +6,7 @@ from langchain_core.prompts import ChatPromptTemplate
 
 from faq_ai.backends import Backend, EXTRACTIVE_PROMPT
 from faq_ai.config import Settings, require_local_tracing
+from faq_ai.embeddings import BoundedEmbeddings
 from faq_ai.models import Answer, AnswerDraft, AppError, Scope, Source
 from faq_ai.metrics import RequestMetrics
 from faq_ai.parsers import ParseError, chunks_for, parse_bytes, parse_isolated
@@ -32,10 +33,15 @@ class RagService:
         require_local_tracing()
         self.store, self.backend, self.settings = store, backend, settings
 
-    def embed(self, texts: list[str] | str) -> list[list[float]]:
+    def embed(self, texts: list[str] | str, control=None) -> list[list[float]]:
         try:
-            raw = ([self.backend.embeddings.embed_query(texts)] if isinstance(texts, str)
-                   else self.backend.embeddings.embed_documents(texts))
+            embeddings = self.backend.embeddings
+            if not isinstance(texts, str):
+                raw = embeddings.embed_documents(texts)
+            elif control is not None and isinstance(embeddings, BoundedEmbeddings):
+                raw = [embeddings.embed_query_controlled(texts, control)]
+            else:
+                raw = [embeddings.embed_query(texts)]
         except AppError:
             raise
         except Exception as exc:
@@ -104,17 +110,17 @@ class RagService:
         return {"document_id": document_id, "chunks": len(chunks), "knowledge_version": revision,
                 "backend": self.backend.name, "embedding_key": self.backend.embedding_key}
 
-    def ask(self, scope: Scope, question: str, control=None) -> Answer:
+    def ask(self, scope: Scope, question: str, control=None, *, revision=None, history=()) -> Answer:
         metrics = RequestMetrics()
         try:
             if control is not None:
                 control.check()
-            return self._ask(scope, question, metrics, control)
+            return self._ask(scope, question, metrics, control, revision, history)
         except AppError as exc:
             metrics.finish(exc.code)
             raise
 
-    def _ask(self, scope, question, metrics, control):
+    def _ask(self, scope, question, metrics, control, expected_revision, history):
         if not question.strip() or len(question) > 2000:
             raise AppError("invalid_input", "Вопрос должен содержать 1–2000 символов.")
         try:
@@ -125,6 +131,8 @@ class RagService:
             raise AppError("invalid_input", "Question contains a binary character.")
         with metrics.measure("snapshot"):
             revision, chunks = self.store.snapshot(scope)
+            if expected_revision is not None and revision != expected_revision:
+                raise AppError("knowledge_changed", "Knowledge revision is no longer active.")
 
         def result(reason, claims=None, sources=None, usage=None):
             if self.store.revision(scope) != revision:
@@ -154,7 +162,9 @@ class RagService:
         if any(c["embedding_key"] != self.backend.embedding_key for c in chunks):
             raise AppError("stale_index", "Индекс построен другой embedding-конфигурацией. Переиндексируй все документы агента.")
         with metrics.measure("embedding"):
-            query = self.embed(question)[0]
+            previous = next((message["text"] for message in reversed(history) if message["role"] == "user"), "")
+            retrieval_query = f"{question}\n{previous[:500]}" if previous else question
+            query = self.embed(retrieval_query, control)[0]
         if control is not None:
             control.check()
         if any(c["dimension"] != len(query) for c in chunks):
@@ -176,9 +186,12 @@ class RagService:
             return result("insufficient_evidence")
         # Use short IDs in the prompt; return the original chunk IDs in sources.
         by_id = {f"S{i}": chunk for i, chunk in enumerate(selected, 1)}
-        payload = json.dumps({"question": question, "sources": [
+        request = {"question": question, "sources": [
             {"chunk_id": reference, "text": chunk["content"]} for reference, chunk in by_id.items()
-        ]}, ensure_ascii=False)
+        ]}
+        if history:
+            request["history"] = history
+        payload = json.dumps(request, ensure_ascii=False)
         with metrics.measure("generation"):
             draft, usage = (PROMPT | self.backend.generator).invoke(
                 {"payload": payload}, config={"configurable": {"call_control": control}})
@@ -205,6 +218,7 @@ class RagService:
                 return "invalid_citations", None, []
             sources.append(Source(document_id=chunk["document_id"], chunk_id=chunk["chunk_id"],
                                   filename=chunk["filename"], start_char=chunk["start_char"],
+                                  document_version=chunk.get("document_version", 0),
                                   quote=claim.quote, score=round(chunk["score"], 5),
                                   page=chunk.get("page", 0), heading=chunk.get("heading", "")))
         return "answered", draft.claims, sources
