@@ -29,6 +29,7 @@ type Config struct {
 	Environment           string
 	ListenAddr            string
 	ShutdownTimeout       time.Duration
+	AMQPURL               string
 	AIAddress             string
 	AIServerName          string
 	AITLSDir              string
@@ -71,6 +72,7 @@ func Load() (Config, error) {
 			return Config{}, errors.New("HTTP_SHUTDOWN_TIMEOUT must be a duration greater than 0 and at most 1m")
 		}
 	}
+	c.AMQPURL = os.Getenv("AMQP_URL")
 	c.AIAddress = os.Getenv("AI_ADDRESS")
 	c.AIServerName = os.Getenv("AI_SERVER_NAME")
 	c.AITLSDir = os.Getenv("AI_TLS_DIR")
