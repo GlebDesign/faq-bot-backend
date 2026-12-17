@@ -21,13 +21,14 @@ type applier interface {
 }
 
 type Consumer struct {
-	url   string
-	apply applier
-	log   *slog.Logger
+	url          string
+	exchangeType string
+	apply        applier
+	log          *slog.Logger
 }
 
-func New(url string, apply applier, log *slog.Logger) *Consumer {
-	return &Consumer{url: url, apply: apply, log: log}
+func New(url, exchangeType string, apply applier, log *slog.Logger) *Consumer {
+	return &Consumer{url: url, exchangeType: exchangeType, apply: apply, log: log}
 }
 
 func (c *Consumer) Run(ctx context.Context) {
@@ -74,7 +75,7 @@ func (c *Consumer) consume(ctx context.Context) error {
 		return err
 	}
 	defer func() { _ = ch.Close() }()
-	if err := ch.ExchangeDeclare("faq.job-results", "direct", true, false, false, false, nil); err != nil {
+	if err := ch.ExchangeDeclare("faq.job-results", c.exchangeType, true, false, false, false, nil); err != nil {
 		return err
 	}
 	if _, err := ch.QueueDeclare(deadQueue, true, false, false, false, nil); err != nil {

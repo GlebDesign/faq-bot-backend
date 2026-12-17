@@ -30,6 +30,13 @@ func TestConsumerRabbitMQ(t *testing.T) {
 	if url == "" {
 		t.Skip("set TEST_AMQP_URL to an isolated test vhost")
 	}
+	for _, kind := range []string{"direct", "topic"} {
+		t.Run(kind, func(t *testing.T) { testConsumerRabbitMQ(t, url, kind) })
+	}
+}
+
+func testConsumerRabbitMQ(t *testing.T, url, kind string) {
+	t.Helper()
 	conn, err := amqp.Dial(url)
 	if err != nil {
 		t.Fatal("test broker connection failed")
@@ -40,12 +47,20 @@ func TestConsumerRabbitMQ(t *testing.T) {
 		t.Fatal("test broker channel failed")
 	}
 	defer func() { _ = ch.Close() }()
+	if err := ch.ExchangeDeclare("faq.job-results", kind, true, false, false, false, nil); err != nil {
+		t.Fatal("cannot create preconfigured results exchange")
+	}
+	defer func() {
+		if err := ch.ExchangeDelete("faq.job-results", false, false); err != nil {
+			t.Error("cannot remove test results exchange")
+		}
+	}()
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	applied := make(chan struct{}, 1)
 	go func() {
 		defer close(done)
-		New(url, signalApply{applied}, slog.New(slog.NewTextHandler(io.Discard, nil))).Run(ctx)
+		New(url, kind, signalApply{applied}, slog.New(slog.NewTextHandler(io.Discard, nil))).Run(ctx)
 	}()
 	defer func() { cancel(); <-done }()
 	deadline := time.Now().Add(10 * time.Second)
@@ -54,7 +69,7 @@ func TestConsumerRabbitMQ(t *testing.T) {
 		if err != nil {
 			t.Fatal("test broker unavailable")
 		}
-		info, inspectErr := probe.QueueInspect(queue)
+		info, inspectErr := probe.QueueDeclarePassive(queue, true, false, false, false, nil)
 		_ = probe.Close()
 		if inspectErr == nil && info.Consumers > 0 {
 			break
