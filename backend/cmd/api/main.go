@@ -114,7 +114,7 @@ func run(logger *slog.Logger) (err error) {
 		consumerDone := make(chan struct{})
 		go func() {
 			defer close(consumerDone)
-			resultconsumer.New(cfg.AMQPURL, cfg.AMQPResultsExchangeType, results, logger).Run(consumerCtx)
+			resultconsumer.New(cfg.AMQPURL, cfg.AMQPResultsExchangeType, cfg.AMQPDocumentJobsDLQ, results, logger).Run(consumerCtx)
 		}()
 		defer func() {
 			stopConsumer()

@@ -60,7 +60,7 @@ func testConsumerRabbitMQ(t *testing.T, url, kind string) {
 	applied := make(chan struct{}, 1)
 	go func() {
 		defer close(done)
-		New(url, kind, signalApply{applied}, slog.New(slog.NewTextHandler(io.Discard, nil))).Run(ctx)
+		New(url, kind, "", signalApply{applied}, slog.New(slog.NewTextHandler(io.Discard, nil))).Run(ctx)
 	}()
 	defer func() { cancel(); <-done }()
 	deadline := time.Now().Add(10 * time.Second)

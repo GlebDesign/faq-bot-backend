@@ -58,7 +58,7 @@ func TestDispositionAfterApply(t *testing.T) {
 				apply.cancel = cancel
 			}
 			ack := &testAck{}
-			c := New("", "direct", apply, nil)
+			c := New("", "direct", "", apply, nil)
 			err := c.handle(ctx, nil, nil, nil, amqp.Delivery{Acknowledger: ack, DeliveryTag: 1, Exchange: "faq.job-results", RoutingKey: "jobs.completed", Type: msg.EventType, Body: body})
 			if tc.cancel && !errors.Is(err, context.Canceled) || !tc.cancel && err != nil {
 				t.Fatal(err)

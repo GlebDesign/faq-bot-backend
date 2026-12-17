@@ -49,6 +49,12 @@ type DocumentOperation struct {
 	KeyHash, PayloadHash, Result                         []byte
 }
 
+type DocumentAttempt struct {
+	Document
+	JobID, OperationID, EventType string
+	Attempt                       int64
+}
+
 type DocumentStore interface {
 	LockAgent(context.Context, *sql.Tx, string, string) (int64, error)
 	ReserveDocument(context.Context, *sql.Tx, DocumentOperation) (DocumentOperation, error)
@@ -56,7 +62,9 @@ type DocumentStore interface {
 	InsertDocument(context.Context, *sql.Tx, DocumentUploadRecord, string, int64) error
 	InsertDocumentJob(context.Context, *sql.Tx, Document, string, string, string, string, int64) error
 	Document(context.Context, string, string) (Document, error)
-	LockDocument(context.Context, *sql.Tx, string, string) (Document, string, string, int64, error)
+	DocumentAgentID(context.Context, string, string) (string, error)
+	LockDocument(context.Context, *sql.Tx, string, string) (DocumentAttempt, error)
+	InsertReindexVersion(context.Context, *sql.Tx, string, Document) error
 	RetryDocument(context.Context, *sql.Tx, string, string, string, string) error
 	Documents(context.Context, string, string, int, *DocumentPosition) ([]Document, []DocumentPosition, error)
 	DocumentJob(context.Context, string, string) (DocumentJob, error)
@@ -262,19 +270,20 @@ func (d *Documents) Retry(ctx context.Context, s Scope, id, key string) (Documen
 	if !validIdempotencyKey(key) {
 		return out, ErrInvalidDocument
 	}
-	doc, err := d.store.Document(ctx, s.accountID, id)
+	agent, err := d.store.DocumentAgentID(ctx, s.accountID, id)
 	if err != nil {
 		return out, err
 	}
-	op, err := documentOperation(s, doc.AgentID, "reindex", id, key, []byte(id))
+	op, err := documentOperation(s, agent, "reindex", id, key, []byte(id))
 	if err != nil {
 		return out, err
 	}
 	err = db.WithTx(ctx, d.pool, func(ctx context.Context, tx *sql.Tx) error {
-		if _, err := d.store.LockAgent(ctx, tx, s.accountID, doc.AgentID); err != nil {
+		revision, err := d.store.LockAgent(ctx, tx, s.accountID, agent)
+		if err != nil {
 			return err
 		}
-		current, oldJob, operation, attempt, err := d.store.LockDocument(ctx, tx, s.accountID, id)
+		current, err := d.store.LockDocument(ctx, tx, s.accountID, id)
 		if err != nil {
 			return err
 		}
@@ -285,18 +294,31 @@ func (d *Documents) Retry(ctx context.Context, s Scope, id, key string) (Documen
 		if len(saved.Result) > 0 {
 			return json.Unmarshal(saved.Result, &out)
 		}
-		if current.Status != "failed" || attempt >= 100 {
+		if current.Status != "ready" && (current.Status != "failed" || current.Attempt >= 100 ||
+			current.EventType != "document.index" && current.EventType != "document.reindex") {
 			return ErrDocumentState
 		}
 		job, err := uploadID()
 		if err != nil {
 			return err
 		}
-		if err := d.store.InsertDocumentJob(ctx, tx, current, job, operation, saved.ID, "document.index", attempt+1); err != nil {
+		candidate := current.Document
+		operation, event, attempt := current.OperationID, current.EventType, current.Attempt+1
+		if current.Status == "ready" {
+			candidate.Version++
+			candidate.KnowledgeRevision = revision + 1
+			if err := d.store.InsertReindexVersion(ctx, tx, s.accountID, candidate); err != nil {
+				return err
+			}
+			operation, event, attempt = saved.ID, "document.reindex", 1
+		}
+		if err := d.store.InsertDocumentJob(ctx, tx, candidate, job, operation, saved.ID, event, attempt); err != nil {
 			return err
 		}
-		if err := d.store.RetryDocument(ctx, tx, s.accountID, id, oldJob, job); err != nil {
-			return err
+		if current.Status == "failed" {
+			if err := d.store.RetryDocument(ctx, tx, s.accountID, id, current.JobID, job); err != nil {
+				return err
+			}
 		}
 		if err := d.audit.WriteInTx(ctx, tx, models.AuditActor{Type: "user", ID: s.actorID}, models.AuditEvent{
 			OperationID: saved.ID, Scope: "tenant", AccountID: s.accountID, Action: "document.retry_requested", EntityType: "document", EntityID: id, Outcome: "pending", OccurredAt: time.Now().UTC(), RequestID: saved.ID, SourceService: "go-api",
