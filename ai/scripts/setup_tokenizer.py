@@ -1,14 +1,20 @@
 """Download and verify the Qwen tokenizer files."""
+import argparse
 import hashlib
 import json
 import urllib.request
 from pathlib import Path
 
 
-def main():
-    ai = Path(__file__).resolve().parents[1]
-    manifest = json.loads(ai.joinpath("tokenizers/qwen3-4b.json").read_text(encoding="utf-8"))
-    target = ai / ".runtime/tokenizers/qwen3-4b-instruct-2507"
+from faq_ai.context import AI_ROOT, tokenizer_directory
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--manifest", type=Path, default=Path("tokenizers/qwen3-4b.json"))
+    args = parser.parse_args(argv)
+    manifest = json.loads((AI_ROOT / args.manifest).read_text(encoding="utf-8"))
+    target = tokenizer_directory(manifest["upstream"])
     target.mkdir(parents=True, exist_ok=True)
     prefix = f"https://huggingface.co/{manifest['upstream']}/resolve/{manifest['revision']}/"
     for name in ("tokenizer.json", "tokenizer_config.json"):

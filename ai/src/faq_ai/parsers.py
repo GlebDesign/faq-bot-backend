@@ -13,6 +13,8 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from faq_ai.models import AppError
 
+MAX_SOURCE_BYTES = 10 * 1024 * 1024
+
 
 class ParseError(AppError):
     def __init__(self, code):
@@ -32,7 +34,7 @@ def normalize(text):
 
 
 def parse_bytes(raw: bytes, kind: str) -> list[Section]:
-    if not raw or len(raw) > 10_000_000:
+    if not raw or len(raw) > MAX_SOURCE_BYTES:
         raise ParseError("file_size_limit" if raw else "empty_document")
     if kind in {"txt", "md", "text"}:
         try:
@@ -119,6 +121,8 @@ def parse_bytes(raw: bytes, kind: str) -> list[Section]:
 
 
 def parse_isolated(raw, kind, timeout=20):
+    if len(raw) > MAX_SOURCE_BYTES:
+        raise ParseError("file_size_limit")
     try:
         process = subprocess.run([sys.executable, "-m", "faq_ai.parsers", kind], input=raw,
                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=timeout)
@@ -154,13 +158,14 @@ def chunks_for(sections, document_id, version, chunk_size=800, overlap=120):
 
 
 if __name__ == "__main__":
-    # POSIX hard ceiling also bounds pathological PDF decompression. Windows uses
-    # byte/page/text limits plus a killed subprocess deadline.
-    if sys.platform != "win32":
+    # Linux can cap virtual memory. macOS and Windows use parser limits and the subprocess deadline.
+    if sys.platform.startswith("linux"):
         import resource
-        resource.setrlimit(resource.RLIMIT_AS, (512 * 1024 * 1024, 512 * 1024 * 1024))
+        limits = resource.getrlimit(resource.RLIMIT_AS)
+        ceiling = min([512 * 1024 * 1024, *(limit for limit in limits if limit != resource.RLIM_INFINITY)])
+        resource.setrlimit(resource.RLIMIT_AS, (ceiling, ceiling))
     try:
-        data = sys.stdin.buffer.read(10_000_001)
+        data = sys.stdin.buffer.read(MAX_SOURCE_BYTES + 1)
         sections = parse_bytes(data, sys.argv[1])
         sys.stdout.buffer.write(json.dumps({"sections": [asdict(s) for s in sections]}, ensure_ascii=False).encode())
     except ParseError as error:
