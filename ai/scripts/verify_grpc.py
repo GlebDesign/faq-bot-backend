@@ -20,7 +20,7 @@ from faq_ai.contracts import PROTO, FIXTURE, sha256_lf, verify_contracts
 from _backend_fixture import backend_source, go_environment
 
 
-def make_test_certs(directory):
+def make_test_certs(directory, *, client_identity=None):
     # Test certificates expire after one day.
     from cryptography import x509
     from cryptography.hazmat.primitives import hashes, serialization
@@ -60,7 +60,7 @@ def make_test_certs(directory):
             certificate(ca_name, ca_key.public_key(), ca_name, ca_key, ca=True))
         directory.joinpath(f"{role}.crt").write_bytes(certificate(
             identity, leaf_key.public_key(), ca_name, ca_key, usage=usage,
-            dns=identity if role == "server" else None))
+            dns=identity if role == "server" else client_identity))
         path = directory / f"{role}.key"
         path.write_bytes(leaf_key.private_bytes(serialization.Encoding.PEM,
                                               serialization.PrivateFormat.PKCS8,
