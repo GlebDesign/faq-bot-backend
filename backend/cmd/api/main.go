@@ -60,6 +60,9 @@ func run(logger *slog.Logger) (err error) {
 	if err != nil {
 		return err
 	}
+	if cfg.AIWorkerListenAddr != "" && cfg.DocumentStorage != "postgres" {
+		return errors.New("AI worker interface requires DOCUMENT_STORAGE=postgres")
+	}
 	if cfg.DocumentStorage == "postgres" && (cfg.DatabaseURL == "" || cfg.AMQPURL == "") {
 		return errors.New("DOCUMENT_STORAGE=postgres requires DATABASE_URL and AMQP_URL")
 	}
@@ -196,6 +199,22 @@ func run(logger *slog.Logger) (err error) {
 		IdleTimeout:       60 * time.Second,
 		MaxHeaderBytes:    1 << 20,
 	}
+	var workerErr <-chan error
+	if cfg.AIWorkerListenAddr != "" {
+		worker, done, startErr := startWorkerServer(cfg, repository.NewDocumentUploads(pool))
+		if startErr != nil {
+			return startErr
+		}
+		workerErr = done
+		defer func() {
+			shutdown, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
+			defer cancel()
+			if shutdownErr := worker.Shutdown(shutdown); shutdownErr != nil {
+				_ = worker.Close()
+				err = errors.Join(err, fmt.Errorf("shutdown AI worker interface: %w", shutdownErr))
+			}
+		}()
+	}
 	serveErr := make(chan error, 1)
 	health.Start()
 	go func() { serveErr <- server.Serve(listener) }()
@@ -206,6 +225,9 @@ func run(logger *slog.Logger) (err error) {
 			return nil
 		}
 		return err
+	case err := <-workerErr:
+		_ = server.Close()
+		return fmt.Errorf("serve AI worker interface: %w", err)
 	case <-ctx.Done():
 	}
 	stop()

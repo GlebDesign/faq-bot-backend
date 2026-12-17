@@ -78,24 +78,43 @@ func (q *Quota) settle(ctx, requestCtx context.Context, accountID, requestID str
 		}
 		messagePending := messageState == "accepted" || messageState == "generating"
 		failure := outcome.Failure
+		generated := outcome.Answer
+		var verified []models.CabinetSource
 		if expired {
 			failure = models.GenerationTimedOut
 		} else if errors.Is(requestCtx.Err(), context.DeadlineExceeded) {
 			failure = models.GenerationTimedOut
 		} else if requestCtx.Err() != nil {
 			failure = models.GenerationCancelled
-		} else if failure == "" && (!messagePending || !validGeneratedAnswer(outcome.Answer, operation == "test_message")) {
-			failure = models.GenerationFailed
+		} else if failure == "" {
+			if messagePending && generated != nil && generated.HasAnswer && len(generated.Sources) > 0 {
+				var err error
+				verified, err = verifiedChatSources(ctx, tx, accountID, agentID, generated, operation == "test_message")
+				if err != nil {
+					return err
+				}
+				if err := tx.QueryRowContext(ctx, "SELECT clock_timestamp()").Scan(&now); err != nil {
+					return db.WrapError("read settlement clock after source verification", err)
+				}
+			}
+			switch {
+			case !now.Before(deadline) || errors.Is(requestCtx.Err(), context.DeadlineExceeded):
+				failure = models.GenerationTimedOut
+			case requestCtx.Err() != nil:
+				failure = models.GenerationCancelled
+			case !messagePending || !validGeneratedAnswer(generated, verified, operation == "test_message"):
+				failure = models.GenerationFailed
+			}
 		}
 		state, reservationState := "failed", "released"
 		var answer *string
 		switch failure {
 		case "":
 			state, reservationState = "no_answer", "consumed"
-			if outcome.Answer.HasAnswer {
+			if generated.HasAnswer {
 				state = "completed"
 			}
-			answer = &outcome.Answer.Answer
+			answer = &generated.Answer
 		case models.GenerationCancelled:
 			state = "cancelled"
 			failure = models.GenerationFailed
@@ -126,7 +145,7 @@ func (q *Quota) settle(ctx, requestCtx context.Context, accountID, requestID str
 			if err := tx.QueryRowContext(ctx, quotaAvailableSQL, accountID).Scan(&remaining); err != nil {
 				return db.WrapError("read remaining quota after settlement", err)
 			}
-			payload = chatResult(result.MessageID, conversationID, state, remaining, outcome.Answer, operation == "test_message")
+			payload = chatResult(result.MessageID, conversationID, state, remaining, generated, verified, operation == "test_message")
 		} else {
 			payload = struct {
 				Status string                   `json:"status"`
@@ -201,12 +220,12 @@ func (q *Quota) ExpiredReservations(ctx context.Context, limit int, after *model
 
 var chatSourceID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,80}$`)
 
-func validGeneratedAnswer(answer *models.GeneratedAnswer, testChat bool) bool {
-	if answer == nil || !validGeneratedText(answer.Answer, 10000) || !answer.HasAnswer && len(answer.Sources) > 0 ||
+func validGeneratedAnswer(answer *models.GeneratedAnswer, verified []models.CabinetSource, testChat bool) bool {
+	if answer == nil || !validGeneratedText(answer.Answer, 10000) || len(answer.Sources) > 0 && verified == nil ||
 		testChat && answer.KnowledgeRevision < 1 {
 		return false
 	}
-	for _, source := range answer.Sources {
+	for _, source := range verified {
 		if !chatSourceID.MatchString(source.CitationID) ||
 			!validGeneratedText(source.DisplayName, 200) || !validGeneratedText(source.Locator, 200) ||
 			!validGeneratedText(source.Excerpt, 1000) {
@@ -223,16 +242,16 @@ func validGeneratedText(s string, maxRunes int) bool {
 	return utf8.ValidString(s) && !strings.ContainsRune(s, 0) && strings.TrimSpace(s) != "" && utf8.RuneCountInString(s) <= maxRunes
 }
 
-func chatResult(messageID, conversationID, state string, remaining int64, answer *models.GeneratedAnswer, testChat bool) any {
+func chatResult(messageID, conversationID, state string, remaining int64, answer *models.GeneratedAnswer, verified []models.CabinetSource, testChat bool) any {
 	if testChat {
 		return models.TestChatAnswer{
 			MessageID: messageID, ConversationID: conversationID, Status: state,
-			Answer: answer.Answer, HasAnswer: answer.HasAnswer, Sources: append([]models.CabinetSource{}, answer.Sources...),
+			Answer: answer.Answer, HasAnswer: answer.HasAnswer, Sources: append([]models.CabinetSource{}, verified...),
 			RemainingRequests: remaining, KnowledgeRevision: answer.KnowledgeRevision,
 		}
 	}
-	sources := make([]models.PublicSource, 0, len(answer.Sources))
-	for _, source := range answer.Sources {
+	sources := make([]models.PublicSource, 0, len(verified))
+	for _, source := range verified {
 		sources = append(sources, models.PublicSource{
 			CitationID: source.CitationID, DisplayName: source.DisplayName, Locator: source.Locator, Excerpt: source.Excerpt,
 		})

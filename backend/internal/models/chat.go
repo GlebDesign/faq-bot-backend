@@ -94,10 +94,17 @@ type TestChatAnswer struct {
 	KnowledgeRevision int64           `json:"knowledge_revision"`
 }
 
+type SourceClaim struct {
+	DocumentID      string
+	DocumentVersion int64
+	ChunkID         string
+	Excerpt         string
+}
+
 type GeneratedAnswer struct {
 	Answer            string
 	HasAnswer         bool
-	Sources           []CabinetSource
+	Sources           []SourceClaim
 	KnowledgeRevision int64
 }
 

@@ -36,6 +36,9 @@ type Config struct {
 	AIServerName            string
 	AITLSDir                string
 	AITimeout               time.Duration
+	AIWorkerListenAddr      string
+	AIWorkerTLSDir          string
+	AIWorkerDNSName         string
 }
 
 func Load() (Config, error) {
@@ -124,6 +127,20 @@ func Load() (Config, error) {
 				return Config{}, errors.New(setting.name + " must be a positive 32-bit integer")
 			}
 			*setting.dest = int(n)
+		}
+	}
+	c.AIWorkerListenAddr = os.Getenv("AI_WORKER_LISTEN_ADDR")
+	c.AIWorkerTLSDir = os.Getenv("AI_WORKER_TLS_DIR")
+	c.AIWorkerDNSName = os.Getenv("AI_WORKER_DNS_NAME")
+	if c.AIWorkerListenAddr != "" || c.AIWorkerTLSDir != "" || c.AIWorkerDNSName != "" {
+		if c.AIWorkerListenAddr == "" || c.AIWorkerTLSDir == "" || c.AIWorkerDNSName == "" {
+			return Config{}, errors.New("AI_WORKER_LISTEN_ADDR, AI_WORKER_TLS_DIR and AI_WORKER_DNS_NAME must be configured together")
+		}
+		if _, _, err := net.SplitHostPort(c.AIWorkerListenAddr); err != nil {
+			return Config{}, errors.New("AI_WORKER_LISTEN_ADDR must be host:port")
+		}
+		if strings.ContainsAny(c.AIWorkerDNSName, "* \t\n\r") || net.ParseIP(c.AIWorkerDNSName) != nil {
+			return Config{}, errors.New("AI_WORKER_DNS_NAME must be an exact DNS name")
 		}
 	}
 	c.DocumentStorage = os.Getenv("DOCUMENT_STORAGE")
