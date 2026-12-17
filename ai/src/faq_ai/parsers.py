@@ -13,6 +13,8 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from faq_ai.models import AppError
 
+MAX_SOURCE_BYTES = 10_000_000
+
 
 class ParseError(AppError):
     def __init__(self, code):
@@ -32,7 +34,7 @@ def normalize(text):
 
 
 def parse_bytes(raw: bytes, kind: str) -> list[Section]:
-    if not raw or len(raw) > 10_000_000:
+    if not raw or len(raw) > MAX_SOURCE_BYTES:
         raise ParseError("file_size_limit" if raw else "empty_document")
     if kind in {"txt", "md", "text"}:
         try:
@@ -119,6 +121,8 @@ def parse_bytes(raw: bytes, kind: str) -> list[Section]:
 
 
 def parse_isolated(raw, kind, timeout=20):
+    if len(raw) > MAX_SOURCE_BYTES:
+        raise ParseError("file_size_limit")
     try:
         process = subprocess.run([sys.executable, "-m", "faq_ai.parsers", kind], input=raw,
                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=timeout)
@@ -160,7 +164,7 @@ if __name__ == "__main__":
         import resource
         resource.setrlimit(resource.RLIMIT_AS, (512 * 1024 * 1024, 512 * 1024 * 1024))
     try:
-        data = sys.stdin.buffer.read(10_000_001)
+        data = sys.stdin.buffer.read(MAX_SOURCE_BYTES + 1)
         sections = parse_bytes(data, sys.argv[1])
         sys.stdout.buffer.write(json.dumps({"sections": [asdict(s) for s in sections]}, ensure_ascii=False).encode())
     except ParseError as error:
