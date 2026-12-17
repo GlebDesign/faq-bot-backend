@@ -20,6 +20,9 @@ from faq_ai.contracts import PROTO, FIXTURE, sha256_lf, verify_contracts
 from _backend_fixture import backend_source, go_environment
 
 
+CLIENT_IDENTITY = "faq-backend.internal"
+
+
 def make_test_certs(directory):
     # Test certificates expire after one day.
     from cryptography import x509
@@ -39,48 +42,84 @@ def make_test_certs(directory):
     def name(value):
         return x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, value)])
 
-    def certificate(subject, public_key, issuer, signer, *, ca=False, usage=None, dns=None):
+    def certificate(subject, public_key, issuer, signer, *, ca=False, usage=None, san=None):
         builder = (x509.CertificateBuilder().subject_name(name(subject)).issuer_name(name(issuer))
                    .public_key(public_key).serial_number(x509.random_serial_number())
                    .not_valid_before(now - timedelta(minutes=5)).not_valid_after(now + timedelta(days=1))
                    .add_extension(x509.BasicConstraints(ca=ca, path_length=0 if ca else None), critical=True))
         if usage:
             builder = builder.add_extension(x509.ExtendedKeyUsage([usage]), critical=False)
-        if dns:
-            builder = builder.add_extension(x509.SubjectAlternativeName([x509.DNSName(dns)]), critical=False)
+        if san is not None:
+            builder = builder.add_extension(x509.SubjectAlternativeName([san]), critical=False)
         return builder.sign(signer, hashes.SHA256()).public_bytes(serialization.Encoding.PEM)
 
-    for role, identity, usage in [
-        ("server", "faq-ai", ExtendedKeyUsageOID.SERVER_AUTH),
-        ("client", "faq-go-probe", ExtendedKeyUsageOID.CLIENT_AUTH),
-    ]:
-        ca_key, leaf_key = key(), key()
-        ca_name = f"faq-local-{role}-ca"
-        directory.joinpath(f"{role}-ca.crt").write_bytes(
+    def write_leaf(prefix, subject, ca_name, ca_key, usage, san=None):
+        leaf_key = key()
+        directory.joinpath(f"{prefix}.crt").write_bytes(certificate(
+            subject, leaf_key.public_key(), ca_name, ca_key, usage=usage, san=san))
+        path = directory / f"{prefix}.key"
+        with open(path, "xb", opener=lambda name, flags: os.open(name, flags, 0o600)) as file:
+            file.write(leaf_key.private_bytes(serialization.Encoding.PEM,
+                                             serialization.PrivateFormat.PKCS8,
+                                             serialization.NoEncryption()))
+
+    def write_ca(prefix):
+        ca_key = key()
+        ca_name = f"faq-local-{prefix}-ca"
+        directory.joinpath(f"{prefix}-ca.crt").write_bytes(
             certificate(ca_name, ca_key.public_key(), ca_name, ca_key, ca=True))
-        directory.joinpath(f"{role}.crt").write_bytes(certificate(
-            identity, leaf_key.public_key(), ca_name, ca_key, usage=usage,
-            dns=identity if role == "server" else None))
-        path = directory / f"{role}.key"
-        path.write_bytes(leaf_key.private_bytes(serialization.Encoding.PEM,
-                                              serialization.PrivateFormat.PKCS8,
-                                              serialization.NoEncryption()))
-        path.chmod(0o600)
+        return ca_name, ca_key
+
+    write_leaf("server", "faq-ai", *write_ca("server"), ExtendedKeyUsageOID.SERVER_AUTH,
+               x509.DNSName("faq-ai"))
+    client_ca = write_ca("client")
+    client_auth = ExtendedKeyUsageOID.CLIENT_AUTH
+    write_leaf("client", "Go backend", *client_ca, client_auth, x509.DNSName(CLIENT_IDENTITY))
+    write_leaf("other-client", CLIENT_IDENTITY, *client_ca, client_auth,
+               x509.DNSName("other-service.internal"))
+    write_leaf("cn-client", CLIENT_IDENTITY, *client_ca, client_auth)
+    write_leaf("uri-client", "URI identity", *client_ca, client_auth,
+               x509.UniformResourceIdentifier(CLIENT_IDENTITY))
+    write_leaf("untrusted-client", "Untrusted Go backend", *write_ca("untrusted"), client_auth,
+               x509.DNSName(CLIENT_IDENTITY))
 
 
-def client_channel(address, tls_dir, *, client_cert=True):
+def client_channel(address, tls_dir, *, client_name="client"):
     tls_dir = Path(tls_dir)
     credentials = grpc.ssl_channel_credentials(
         root_certificates=tls_dir.joinpath("server-ca.crt").read_bytes(),
-        private_key=tls_dir.joinpath("client.key").read_bytes() if client_cert else None,
-        certificate_chain=tls_dir.joinpath("client.crt").read_bytes() if client_cert else None,
+        private_key=tls_dir.joinpath(f"{client_name}.key").read_bytes() if client_name else None,
+        certificate_chain=tls_dir.joinpath(f"{client_name}.crt").read_bytes() if client_name else None,
     )
     # Dial loopback while verifying the DNS identity used by the Go checker.
     return grpc.secure_channel(address, credentials,
                                options=[("grpc.ssl_target_name_override", "faq-ai")])
 
 
-def run_check(go, tls_dir, temporary, backend_root):
+def check_client_identity(address, tls_dir):
+    request = ai_pb2.GenerateAnswerRequest(
+        request_id="probe-identity", account_id="test", agent_id="test", question="Identity check"
+    )
+    with client_channel(address, tls_dir) as channel:
+        response = ai_pb2_grpc.AIServiceStub(channel).GenerateAnswer(request, timeout=5)
+        assert response.request_id == request.request_id and response.reason == "no_answer"
+
+    results = {"client": "OK"}
+    for name in ("other-client", "cn-client", "uri-client", "untrusted-client"):
+        expected = grpc.StatusCode.UNAVAILABLE if name == "untrusted-client" else grpc.StatusCode.PERMISSION_DENIED
+        with client_channel(address, tls_dir, client_name=name) as channel:
+            try:
+                ai_pb2_grpc.AIServiceStub(channel).GenerateAnswer(request, timeout=5)
+            except grpc.RpcError as exc:
+                assert exc.code() == expected, (name, exc.code())
+                results[name] = exc.code().name
+            else:
+                raise AssertionError(f"Unexpectedly accepted {name}")
+    print(json.dumps({"client_identity": CLIENT_IDENTITY, "results": results}), flush=True)
+    return results
+
+
+def run_check(go, tls_dir, temporary, backend_root, client_identity, *, generated_certs):
     go = shutil.which(go) or str(Path(go).resolve())
     verify_contracts()
     proto = PROTO
@@ -95,7 +134,7 @@ def run_check(go, tls_dir, temporary, backend_root):
     observed = []
     process = subprocess.Popen([
         sys.executable, "-m", "faq_ai.grpc_probe", "--tls-dir", str(tls_dir),
-        "--listen", "127.0.0.1:0", "--wait-request-id", "probe-cancel",
+        "--client-identity", client_identity, "--listen", "127.0.0.1:0", "--wait-request-id", "probe-cancel",
         "--wait-request-id", "probe-deadline", "--wait-seconds", "30",
     ], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", env=environment)
     errors = []
@@ -168,6 +207,8 @@ def run_check(go, tls_dir, temporary, backend_root):
             ], capture_output=True, text=True, check=True, timeout=15)
             print(f"Go {request_id}: {result.stdout.strip()}", flush=True)
 
+        if generated_certs:
+            check_client_identity(address, tls_dir)
         go_probe("probe-success")
         go_probe("probe-invalid", "InvalidArgument")
         go_probe("probe-cancel", "Canceled", "-cancel-after", "1s", "-timeout", "5s")
@@ -180,7 +221,7 @@ def run_check(go, tls_dir, temporary, backend_root):
         wait_event("rpc_cancelled", "probe-deadline")
         go_probe("probe-after-cancel")
         go_probe("probe-wrong-dns", "Unavailable", "-server-name", "wrong.invalid")
-        with client_channel(address, tls_dir, client_cert=False) as channel:
+        with client_channel(address, tls_dir, client_name=None) as channel:
             try:
                 ai_pb2_grpc.AIServiceStub(channel).GenerateAnswer(request, timeout=3)
             except grpc.RpcError as exc:
@@ -205,12 +246,15 @@ def main():
     parser.add_argument("--go", default=shutil.which("go"), help="Go executable, version 1.24 or newer")
     parser.add_argument("--backend-checkout", type=Path, help="optional backend author checkout; otherwise use a temporary pinned fixture")
     parser.add_argument("--tls-dir", type=Path, help="existing local mTLS certificates; otherwise make temporary ones")
+    parser.add_argument("--client-identity", help="expected DNS SAN for existing certificates")
     parser.add_argument("--make-certs", type=Path, help="create one-day local test certificates and exit")
     args = parser.parse_args()
     if args.make_certs:
         make_test_certs(args.make_certs)
         print(f"Local test certificates created: {args.make_certs}")
         return 0
+    if args.client_identity and not args.tls_dir:
+        parser.error("--client-identity requires --tls-dir")
     if not args.go:
         parser.error("Go is required for the cross-language check; supply --go PATH")
     with tempfile.TemporaryDirectory(prefix="faq-grpc-check-") as directory:
@@ -219,7 +263,8 @@ def main():
         if not args.tls_dir:
             make_test_certs(tls_dir)
         with backend_source(args.backend_checkout) as backend_root:
-            run_check(args.go, tls_dir, temporary, backend_root)
+            run_check(args.go, tls_dir, temporary, backend_root, args.client_identity or CLIENT_IDENTITY,
+                      generated_certs=not args.tls_dir)
     return 0
 
 

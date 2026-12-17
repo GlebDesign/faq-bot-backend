@@ -13,4 +13,4 @@ COPY ai/src/faq_ai/__init__.py ai/src/faq_ai/grpc_probe.py /app/faq_ai/
 USER 65532:65532
 EXPOSE 50051
 ENTRYPOINT ["python", "-m", "faq_ai.grpc_probe"]
-CMD ["--listen", "0.0.0.0:50051", "--tls-dir", "/run/faq-tls"]
+CMD ["--listen", "0.0.0.0:50051", "--tls-dir", "/run/faq-tls", "--client-identity", "faq-backend.internal"]
