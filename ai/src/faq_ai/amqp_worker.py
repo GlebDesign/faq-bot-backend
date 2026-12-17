@@ -9,11 +9,13 @@ from pathlib import Path
 
 import pika
 
+from faq_ai.backend_worker import BackendIndexWorker, IndexJournal
 from faq_ai.backends import ollama_backend
 from faq_ai.config import Settings
 from faq_ai.coverage import Coverage, ollama_question_generator
 from faq_ai.job_worker import JobWorker, LocalOriginals
 from faq_ai.local_knowledge import LocalKnowledge, canonical
+from faq_ai.worker_api import WorkerAPI, WorkerAPIUnavailable
 
 LOG = logging.getLogger(__name__)
 RESULT_EXCHANGE = "faq.job-results"
@@ -75,8 +77,8 @@ def serve(amqp_url, queue, worker, *, stop=None):
         try:
             with pika.BlockingConnection(parameters) as connection, ThreadPoolExecutor(max_workers=1) as executor:
                 run_connection(connection, queue, worker, executor, stop=stop)
-        except pika.exceptions.AMQPError as exc:
-            # A failed confirm leaves the input unacknowledged. Redelivery reuses the receipt.
+        except (pika.exceptions.AMQPError, WorkerAPIUnavailable) as exc:
+            # Disconnect without acknowledging; redelivery reuses the staged data or receipt.
             LOG.warning("amqp_connection_retry error=%s", type(exc).__name__)
             if stop is not None:
                 stop.wait(2)
@@ -87,22 +89,42 @@ def serve(amqp_url, queue, worker, *, stop=None):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--queue", required=True, help="Preconfigured AMQP work queue")
-    parser.add_argument("--local-db", required=True, type=Path, help="Local SQLite fixture")
-    parser.add_argument("--originals", required=True, type=Path, help="Trusted local fixture source directory")
+    parser.add_argument("--backend-url", help="Private Go worker HTTPS origin")
+    parser.add_argument("--backend-tls-dir", type=Path)
+    parser.add_argument("--state-db", type=Path, help="Persistent AI journal for Go indexing jobs")
+    parser.add_argument("--local-db", type=Path, help="Local SQLite fixture")
+    parser.add_argument("--originals", type=Path, help="Trusted local fixture source directory")
     args = parser.parse_args(argv)
     url = os.environ.get("AI_AMQP_URL")
     if not url:
         parser.error("Set AI_AMQP_URL.")
+    api_args = (args.backend_url, args.backend_tls_dir, args.state_db)
+    fixture_args = (args.local_db, args.originals)
+    if any(api_args):
+        if not all(api_args) or any(fixture_args):
+            parser.error("Use --backend-url, --backend-tls-dir and --state-db together.")
+    elif not all(fixture_args):
+        parser.error("Use --local-db and --originals for the local fixture.")
+
     logging.basicConfig(level=logging.INFO)
     settings = Settings.from_env()
-    repository = LocalKnowledge(args.local_db)
     backend = ollama_backend(settings)
-    coverage = Coverage(repository, backend, settings, ollama_question_generator(settings))
-    worker = JobWorker(repository, LocalOriginals(args.originals), backend, settings, coverage=coverage)
+    api = None
     try:
+        if args.backend_url:
+            journal = IndexJournal(args.state_db)
+            api = WorkerAPI(args.backend_url, args.backend_tls_dir)
+            worker = BackendIndexWorker(api, journal, backend, settings)
+        else:
+            repository = LocalKnowledge(args.local_db)
+            coverage = Coverage(repository, backend, settings, ollama_question_generator(settings))
+            worker = JobWorker(repository, LocalOriginals(args.originals), backend, settings, coverage=coverage)
         serve(url, args.queue, worker)
     except KeyboardInterrupt:
         pass
+    finally:
+        if api is not None:
+            api.close()
 
 
 if __name__ == "__main__":

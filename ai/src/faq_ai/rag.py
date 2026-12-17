@@ -29,9 +29,12 @@ def validate_id(value: str):
 
 
 class RagService:
-    def __init__(self, store: Store, backend: Backend, settings: Settings):
+    def __init__(self, store: Store, backend: Backend, settings: Settings, *, snapshot_is_current=None):
         require_local_tracing()
         self.store, self.backend, self.settings = store, backend, settings
+        self.snapshot_is_current = snapshot_is_current or (
+            lambda scope, revision, chunks: self.store.revision(scope) == revision
+        )
 
     def embed(self, texts: list[str] | str, control=None) -> list[list[float]]:
         try:
@@ -135,7 +138,7 @@ class RagService:
                 raise AppError("knowledge_changed", "Knowledge revision is no longer active.")
 
         def result(reason, claims=None, sources=None, usage=None):
-            if self.store.revision(scope) != revision:
+            if not self.snapshot_is_current(scope, revision, chunks):
                 raise AppError("knowledge_changed", "Знания изменились во время запроса. Повтори вопрос.")
             usage = usage or {}
             available = all(type(usage.get(k)) is int and usage[k] >= 0

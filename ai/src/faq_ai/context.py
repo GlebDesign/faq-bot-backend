@@ -1,6 +1,7 @@
 """Token budget for the Qwen chat template."""
 import hashlib
 import json
+import re
 from pathlib import Path
 
 from jinja2.sandbox import ImmutableSandboxedEnvironment
@@ -10,7 +11,10 @@ from faq_ai.models import AppError
 
 
 AI_ROOT = Path(__file__).resolve().parents[2]
-CACHE = AI_ROOT / ".runtime/tokenizers/qwen3-4b-instruct-2507"
+def tokenizer_directory(upstream):
+    if not re.fullmatch(r"Qwen/[A-Za-z0-9][A-Za-z0-9.-]*", upstream):
+        raise ValueError("Invalid Qwen tokenizer source")
+    return AI_ROOT / ".runtime/tokenizers" / upstream.split("/", 1)[1].lower()
 
 
 class PromptBudget:
@@ -30,12 +34,13 @@ class PromptBudget:
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
             if manifest["model"] != settings.llm_model:
                 raise ValueError("Tokenizer does not match model")
+            cache = tokenizer_directory(manifest["upstream"])
             for name in ("tokenizer.json", "tokenizer_config.json"):
-                data = CACHE.joinpath(name).read_bytes()
+                data = cache.joinpath(name).read_bytes()
                 if hashlib.sha256(data).hexdigest() != manifest["files"][name]["sha256"]:
                     raise ValueError("Tokenizer checksum mismatch")
-            config = json.loads(CACHE.joinpath("tokenizer_config.json").read_text(encoding="utf-8"))
-            tokenizer = Tokenizer.from_file(str(CACHE / "tokenizer.json"))
+            config = json.loads(cache.joinpath("tokenizer_config.json").read_text(encoding="utf-8"))
+            tokenizer = Tokenizer.from_file(str(cache / "tokenizer.json"))
             return cls(tokenizer, config["chat_template"],
                        settings.llm_context_tokens - settings.llm_max_tokens - 64)
         except Exception as exc:

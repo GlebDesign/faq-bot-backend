@@ -2,6 +2,7 @@
 
 import argparse
 import logging
+import os
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -10,6 +11,8 @@ from pathlib import Path
 import grpc
 
 from faq.ai.v1 import ai_pb2, ai_pb2_grpc
+from faq_ai.backend_knowledge import BackendKnowledge
+from faq_ai.backend_worker import IndexJournal
 from faq_ai.backends import ollama_backend
 from faq_ai.config import Settings
 from faq_ai.generation import CallControl
@@ -115,13 +118,23 @@ def create_server(rag, tls_dir, client_identity, listen):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--local-db", required=True, type=Path, help="Local SQLite fixture")
+    db = parser.add_mutually_exclusive_group(required=True)
+    db.add_argument("--local-db", type=Path, help="Local SQLite fixture")
+    db.add_argument("--state-db", type=Path, help="Same AI journal used for Go indexing")
     parser.add_argument("--tls-dir", required=True, type=Path)
     parser.add_argument("--client-identity", required=True)
     parser.add_argument("--listen", default="127.0.0.1:50051")
     args = parser.parse_args(argv)
     settings = Settings.from_env()
-    rag = RagService(LocalKnowledge(args.local_db), ollama_backend(settings), settings)
+    backend = ollama_backend(settings)
+    if args.state_db:
+        dsn = os.environ.get("AI_SNAPSHOT_DATABASE_URL")
+        if not dsn:
+            parser.error("Set AI_SNAPSHOT_DATABASE_URL to the read-only knowledge database role.")
+        store = BackendKnowledge(IndexJournal(args.state_db), dsn)
+        rag = RagService(store, backend, settings, snapshot_is_current=store.snapshot_is_current)
+    else:
+        rag = RagService(LocalKnowledge(args.local_db), backend, settings)
     server, _ = create_server(rag, args.tls_dir, args.client_identity, args.listen)
     server.start()
     try:

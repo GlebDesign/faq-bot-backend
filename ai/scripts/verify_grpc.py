@@ -23,7 +23,7 @@ from _backend_fixture import backend_source, go_environment
 CLIENT_IDENTITY = "faq-backend.internal"
 
 
-def make_test_certs(directory, *, client_identity=CLIENT_IDENTITY):
+def make_test_certs(directory, *, client_identity=CLIENT_IDENTITY, server_identity="faq-ai"):
     # Test certificates expire after one day.
     from cryptography import x509
     from cryptography.hazmat.primitives import hashes, serialization
@@ -70,8 +70,8 @@ def make_test_certs(directory, *, client_identity=CLIENT_IDENTITY):
             certificate(ca_name, ca_key.public_key(), ca_name, ca_key, ca=True))
         return ca_name, ca_key
 
-    write_leaf("server", "faq-ai", *write_ca("server"), ExtendedKeyUsageOID.SERVER_AUTH,
-               x509.DNSName("faq-ai"))
+    write_leaf("server", server_identity, *write_ca("server"), ExtendedKeyUsageOID.SERVER_AUTH,
+               x509.DNSName(server_identity))
     client_ca = write_ca("client")
     client_auth = ExtendedKeyUsageOID.CLIENT_AUTH
     write_leaf("client", "Go backend", *client_ca, client_auth, x509.DNSName(client_identity))
