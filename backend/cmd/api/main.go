@@ -18,11 +18,13 @@ import (
 
 	"faqbot/backend/internal/aiclient"
 	"faqbot/backend/internal/aigeneration"
+	"faqbot/backend/internal/amqppub"
 	"faqbot/backend/internal/authprovider"
 	"faqbot/backend/internal/config"
 	"faqbot/backend/internal/db"
 	"faqbot/backend/internal/handlers"
 	"faqbot/backend/internal/models"
+	"faqbot/backend/internal/outbox"
 	"faqbot/backend/internal/repository"
 	"faqbot/backend/internal/service"
 )
@@ -89,6 +91,26 @@ func run(logger *slog.Logger) (err error) {
 			if closeErr := pool.Close(); closeErr != nil {
 				err = errors.Join(err, db.WrapError("close API database", closeErr))
 			}
+		}()
+	}
+	if cfg.AMQPURL != "" {
+		if pool == nil {
+			return errors.New("AMQP relay requires database configuration")
+		}
+		pub, err := amqppub.New(amqppub.Options{URL: cfg.AMQPURL, Timeout: 5 * time.Second})
+		if err != nil {
+			return err
+		}
+		relayCtx, stopRelay := context.WithCancel(ctx)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			outbox.New(pool, pub, logger).Run(relayCtx)
+		}()
+		defer func() {
+			stopRelay()
+			<-done
+			pub.Close()
 		}()
 	}
 	listener, err := net.Listen("tcp", cfg.ListenAddr)
