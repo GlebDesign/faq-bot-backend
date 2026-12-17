@@ -16,7 +16,6 @@ var (
 	ErrScope    = errors.New("result scope does not match job")
 	ErrConflict = errors.New("conflicting result")
 	ErrStale    = errors.New("stale result")
-	ErrDeferred = errors.New("resource is not ready for result")
 )
 
 func RecordResult(ctx context.Context, tx *sql.Tx, msg messaging.Message) (bool, error) {
@@ -30,8 +29,19 @@ func RecordResult(ctx context.Context, tx *sql.Tx, msg messaging.Message) (bool,
 	if event == "" || msg.SchemaVersion != 1 {
 		return false, ErrScope
 	}
+	var locked string
+	err := tx.QueryRowContext(ctx, `SELECT a.id FROM agents a JOIN jobs j
+		ON (a.account_id,a.id)=(j.account_id,j.agent_id)
+		WHERE j.id=$1 AND j.account_id=$2 AND j.agent_id=$3 AND a.deleted_at IS NULL
+		FOR UPDATE OF a`, msg.JobID, msg.AccountID, msg.AgentID).Scan(&locked)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, ErrScope
+	}
+	if err != nil {
+		return false, db.WrapError("lock result agent", err)
+	}
 	var status string
-	err := tx.QueryRowContext(ctx, `SELECT status FROM jobs
+	err = tx.QueryRowContext(ctx, `SELECT status FROM jobs
 		WHERE id = $1 AND operation_id = $2 AND account_id = $3 AND agent_id = $4
 		AND event_type = $5 AND document_id IS NOT DISTINCT FROM NULLIF($6,'')::uuid
 		AND document_version IS NOT DISTINCT FROM NULLIF($7::bigint,0)
@@ -77,7 +87,10 @@ func RecordResult(ctx context.Context, tx *sql.Tx, msg messaging.Message) (bool,
 			(v.account_id,v.agent_id,v.document_id)
 			WHERE v.current_job_id=$1
 			AND ((d.tombstoned_at IS NULL AND $2 <> 'document.delete'
-			      AND (d.current_version IS NULL OR v.version >= d.current_version))
+			      AND (d.current_version IS NULL OR v.version >= d.current_version)
+			      AND NOT EXISTS (SELECT 1 FROM document_versions newer
+			          WHERE (newer.account_id,newer.agent_id,newer.document_id)=
+			                (v.account_id,v.agent_id,v.document_id) AND newer.version > v.version))
 			     OR (d.tombstoned_at IS NOT NULL AND $2 = 'document.delete'))
 			FOR UPDATE OF d,v`, msg.JobID, event).Scan(&current)
 	}
@@ -87,12 +100,9 @@ func RecordResult(ctx context.Context, tx *sql.Tx, msg messaging.Message) (bool,
 	if err != nil {
 		return false, db.WrapError("lock current job", err)
 	}
-	if current == "pending" && event != "document.delete" {
-		return false, ErrDeferred
-	}
 	switch event {
 	case "coverage.run":
-		if current != "running" {
+		if current != "running" && current != "pending" {
 			return false, ErrStale
 		}
 	case "document.delete":
@@ -100,7 +110,7 @@ func RecordResult(ctx context.Context, tx *sql.Tx, msg messaging.Message) (bool,
 			return false, ErrStale
 		}
 	default:
-		if current != "processing" {
+		if current != "processing" && current != "pending" {
 			return false, ErrStale
 		}
 	}

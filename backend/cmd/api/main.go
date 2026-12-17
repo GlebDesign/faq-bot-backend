@@ -26,6 +26,7 @@ import (
 	"faqbot/backend/internal/models"
 	"faqbot/backend/internal/outbox"
 	"faqbot/backend/internal/repository"
+	"faqbot/backend/internal/resultconsumer"
 	"faqbot/backend/internal/service"
 )
 
@@ -101,6 +102,17 @@ func run(logger *slog.Logger) (err error) {
 		if err != nil {
 			return err
 		}
+		results := service.NewResults(pool, repository.NewDocumentUploads(pool), service.NewAudit(repository.NewAudit()))
+		consumerCtx, stopConsumer := context.WithCancel(ctx)
+		consumerDone := make(chan struct{})
+		go func() {
+			defer close(consumerDone)
+			resultconsumer.New(cfg.AMQPURL, results, logger).Run(consumerCtx)
+		}()
+		defer func() {
+			stopConsumer()
+			<-consumerDone
+		}()
 		relayCtx, stopRelay := context.WithCancel(ctx)
 		done := make(chan struct{})
 		go func() {

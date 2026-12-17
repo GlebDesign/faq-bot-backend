@@ -60,6 +60,12 @@ func ClaimOutbox(ctx context.Context, pool *sql.DB, lease time.Duration) (*Outbo
 
 func MarkOutbox(ctx context.Context, pool *sql.DB, claim *OutboxClaim) error {
 	return db.WithTx(ctx, pool, func(ctx context.Context, tx *sql.Tx) error {
+		var agent string
+		if err := tx.QueryRowContext(ctx, `SELECT a.id FROM agents a JOIN jobs j
+			ON (a.account_id,a.id)=(j.account_id,j.agent_id)
+			WHERE j.id=$1 FOR UPDATE OF a`, claim.Message.JobID).Scan(&agent); err != nil {
+			return db.WrapError("lock outbox agent", err)
+		}
 		res, err := tx.ExecContext(ctx, `UPDATE job_outbox SET published_at=clock_timestamp(), lease_until=NULL
    WHERE job_id=$1 AND attempt=$2 AND claim_generation=$3 AND published_at IS NULL
    AND lease_until > clock_timestamp()`, claim.Message.JobID, claim.Message.Attempt, claim.Generation)
@@ -73,9 +79,33 @@ func MarkOutbox(ctx context.Context, pool *sql.DB, claim *OutboxClaim) error {
 		if n != 1 {
 			return ErrClaimLost
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE jobs SET status='queued' WHERE id=$1 AND attempt=$2 AND status='pending'`,
+		queued, err := tx.ExecContext(ctx, `UPDATE jobs SET status='queued' WHERE id=$1 AND attempt=$2 AND status='pending'`,
 			claim.Message.JobID, claim.Message.Attempt)
-		return db.WrapError("queue job", err)
+		if err != nil {
+			return db.WrapError("queue job", err)
+		}
+		n, err = queued.RowsAffected()
+		if err != nil {
+			return db.WrapError("check queued job", err)
+		}
+		if n == 0 {
+			return nil
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE document_versions v SET status='processing'
+			FROM documents d,jobs j WHERE j.id=$1 AND v.current_job_id=j.id
+			AND (d.account_id,d.agent_id,d.id)=(v.account_id,v.agent_id,v.document_id)
+			AND d.tombstoned_at IS NULL AND v.status='pending'
+			AND (d.current_version IS NULL OR v.version >= d.current_version)
+			AND NOT EXISTS (SELECT 1 FROM document_versions newer
+			    WHERE (newer.account_id,newer.agent_id,newer.document_id)=
+			          (v.account_id,v.agent_id,v.document_id) AND newer.version > v.version)
+			AND j.event_type IN ('document.index','document.reindex')`, claim.Message.JobID)
+		if err != nil {
+			return db.WrapError("start document processing", err)
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE coverage_runs SET status='running'
+			WHERE current_job_id=$1 AND status='pending'`, claim.Message.JobID)
+		return db.WrapError("start coverage", err)
 	})
 }
 

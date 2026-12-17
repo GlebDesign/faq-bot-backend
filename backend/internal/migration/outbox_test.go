@@ -36,7 +36,7 @@ func TestOutboxUpgradeDownUp(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	schemaVersion(t, pool, 17)
+	schemaVersion(t, pool, 18)
 	conn, err := pool.Conn(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -53,18 +53,18 @@ func TestOutboxUpgradeDownUp(t *testing.T) {
 	if err != nil {
 		t.Fatal(db.WrapError("migration runner", err))
 	}
-	if err := runner.Steps(-1); err != nil {
+	if err := runner.Steps(-2); err != nil {
 		t.Fatal(db.WrapError("downgrade", err))
 	}
 	schemaVersion(t, pool, 16)
-	if err := runner.Steps(1); err != nil {
+	if err := runner.Steps(2); err != nil {
 		t.Fatal(db.WrapError("upgrade", err))
 	}
 	sourceErr, dbErr := runner.Close()
 	if sourceErr != nil || dbErr != nil {
 		t.Fatal(db.WrapError("close migration", sourceErr), db.WrapError("close migration", dbErr))
 	}
-	schemaVersion(t, pool, 17)
+	schemaVersion(t, pool, 18)
 	var count int
 	if err := pool.QueryRow("SELECT count(*) FROM accounts").Scan(&count); err != nil || count != 1 {
 		t.Fatal("data changed", db.WrapError("read accounts", err))
