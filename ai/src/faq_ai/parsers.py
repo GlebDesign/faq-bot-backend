@@ -13,7 +13,7 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from faq_ai.models import AppError
 
-MAX_SOURCE_BYTES = 10_000_000
+MAX_SOURCE_BYTES = 10 * 1024 * 1024
 
 
 class ParseError(AppError):
@@ -158,11 +158,12 @@ def chunks_for(sections, document_id, version, chunk_size=800, overlap=120):
 
 
 if __name__ == "__main__":
-    # POSIX hard ceiling also bounds pathological PDF decompression. Windows uses
-    # byte/page/text limits plus a killed subprocess deadline.
-    if sys.platform != "win32":
+    # Linux can cap virtual memory. macOS and Windows use parser limits and the subprocess deadline.
+    if sys.platform.startswith("linux"):
         import resource
-        resource.setrlimit(resource.RLIMIT_AS, (512 * 1024 * 1024, 512 * 1024 * 1024))
+        limits = resource.getrlimit(resource.RLIMIT_AS)
+        ceiling = min([512 * 1024 * 1024, *(limit for limit in limits if limit != resource.RLIM_INFINITY)])
+        resource.setrlimit(resource.RLIMIT_AS, (ceiling, ceiling))
     try:
         data = sys.stdin.buffer.read(MAX_SOURCE_BYTES + 1)
         sections = parse_bytes(data, sys.argv[1])

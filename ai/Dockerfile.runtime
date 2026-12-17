@@ -1,0 +1,19 @@
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+
+WORKDIR /app/ai
+ENV PYTHONPATH=/app/ai/src PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+
+COPY ai/requirements.lock.txt ./
+RUN python -m pip install --no-cache-dir --disable-pip-version-check -r requirements.lock.txt
+
+COPY ai/src/ ./src/
+COPY ai/tokenizers/ ./tokenizers/
+COPY ai/scripts/setup_tokenizer.py ./scripts/
+ARG TOKENIZER_MANIFEST=tokenizers/qwen3-1.7b.json
+ENV LLM_TOKENIZER_MANIFEST=$TOKENIZER_MANIFEST
+RUN python scripts/setup_tokenizer.py --manifest "$LLM_TOKENIZER_MANIFEST" \
+    && install -d -m 0700 -o 65532 -g 65532 /var/lib/faq-ai
+
+USER 65532:65532
+EXPOSE 50051
+ENTRYPOINT ["python", "-m"]

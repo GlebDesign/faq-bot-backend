@@ -5,12 +5,14 @@ from urllib.parse import parse_qs
 import httpx
 import pytest
 
+from faq_ai.amqp_worker import declare_document_queues
 from faq_ai.backend_knowledge import BackendKnowledge
 from faq_ai.backend_worker import BackendIndexWorker, IndexJournal
 from faq_ai.backends import demo_backend
 from faq_ai.config import Settings
 from faq_ai.index_job import decode_job
 from faq_ai.models import AppError, Scope
+from faq_ai.parsers import MAX_SOURCE_BYTES, ParseError
 from faq_ai.worker_api import CHUNK_FIELDS, WorkerAPI, WorkerAPIUnavailable
 
 
@@ -162,3 +164,39 @@ def test_snapshot_uses_only_go_ready_index_from_same_scope(tmp_path, worker_clie
     manifest.clear()  # Go can remove a document without advancing the active revision.
     assert not reader.snapshot_is_current(scope, revision, chunks)
     assert reader.snapshot(scope) == (revision, [])
+
+
+@pytest.mark.parametrize("extra", [0, 1])
+def test_original_limit_matches_go_10_mib(worker_client, extra):
+    item = fixture_job("document.index")
+    assert MAX_SOURCE_BYTES == 10 * 1024 * 1024
+    content = b"x" * (MAX_SOURCE_BYTES + extra)
+    bind_transport(worker_client, lambda _: httpx.Response(
+        200, content=content, headers={"Content-Type": "text/plain"}
+    ))
+    if extra:
+        with pytest.raises(ParseError) as error:
+            worker_client.read_original(item)
+        assert error.value.code == "file_size_limit"
+    else:
+        assert worker_client.read_original(item) == (content, "txt")
+
+
+def test_dead_letter_configuration_routes_both_document_events():
+    from unittest.mock import Mock, call
+
+    channel = Mock()
+    declare_document_queues(channel, "index", "index.dlq")
+    channel.exchange_declare.assert_called_once_with("faq.jobs", exchange_type="topic", durable=True)
+    assert channel.queue_declare.call_args_list == [
+        call("index.dlq", durable=True),
+        call("index", durable=True, arguments={
+            "x-dead-letter-exchange": "", "x-dead-letter-routing-key": "index.dlq",
+        }),
+    ]
+    assert channel.queue_bind.call_args_list == [
+        call("index", "faq.jobs", routing_key="document.index"),
+        call("index", "faq.jobs", routing_key="document.reindex"),
+    ]
+    with pytest.raises(ValueError):
+        declare_document_queues(channel, "index", "index")

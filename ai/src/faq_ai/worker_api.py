@@ -45,11 +45,13 @@ class WorkerAPI:
         return job.model_dump(exclude={"job_id", "schema_version"})
 
     @staticmethod
-    def _check(status, expected):
+    def _check(status, expected, operation):
         if status == expected:
             return
-        if status in {400, 404, 409, 410, 413, 415, 422}:
-            raise WorkerJobRejected(f"Worker API rejected request (HTTP {status})")
+        if status in {404, 410}:
+            raise WorkerJobRejected(f"{operation}: job unknown or superseded (HTTP {status})")
+        if status in {400, 409, 413, 415, 422}:
+            raise WorkerJobRejected(f"{operation}: Go rejected the request (HTTP {status})")
         # Authentication failures and service outages require operator action or retry.
         raise WorkerAPIUnavailable(f"Worker API unavailable (HTTP {status})")
 
@@ -57,7 +59,7 @@ class WorkerAPI:
         path = f"/internal/v1/document-jobs/{job.job_id}/original"
         try:
             with self.client.stream("GET", path, params=self._params(job)) as response:
-                self._check(response.status_code, 200)
+                self._check(response.status_code, 200, "original")
                 mime = response.headers.get("content-type", "").split(";", 1)[0].strip().lower()
                 kind = MIME_KINDS.get(mime)
                 if kind is None:
@@ -77,6 +79,6 @@ class WorkerAPI:
         body = [{key: chunk[key] for key in CHUNK_FIELDS} for chunk in chunks]
         try:
             with self.client.stream("PUT", path, params=self._params(job), json=body) as response:
-                self._check(response.status_code, 204)
+                self._check(response.status_code, 204, "chunks")
         except httpx.RequestError as exc:
             raise WorkerAPIUnavailable("Could not register chunks with Go") from exc

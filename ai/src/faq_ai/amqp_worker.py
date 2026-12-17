@@ -19,6 +19,21 @@ from faq_ai.worker_api import WorkerAPI, WorkerAPIUnavailable
 
 LOG = logging.getLogger(__name__)
 RESULT_EXCHANGE = "faq.job-results"
+JOBS_EXCHANGE = "faq.jobs"
+DOCUMENT_ROUTES = ("document.index", "document.reindex")
+
+
+def declare_document_queues(channel, queue, dlq):
+    if not queue or not dlq or queue == dlq:
+        raise ValueError("The document queue and its DLQ must have distinct names.")
+    channel.exchange_declare(JOBS_EXCHANGE, exchange_type="topic", durable=True)
+    channel.queue_declare(dlq, durable=True)
+    channel.queue_declare(queue, durable=True, arguments={
+        "x-dead-letter-exchange": "",
+        "x-dead-letter-routing-key": dlq,
+    })
+    for route in DOCUMENT_ROUTES:
+        channel.queue_bind(queue, JOBS_EXCHANGE, routing_key=route)
 
 
 def settle(channel, tag, delivery):
@@ -41,8 +56,10 @@ def settle(channel, tag, delivery):
     channel.basic_ack(tag)
 
 
-def run_connection(connection, queue, worker, executor, *, stop=None):
+def run_connection(connection, queue, worker, executor, *, stop=None, document_jobs_dlq=None):
     channel = connection.channel()
+    if document_jobs_dlq is not None:
+        declare_document_queues(channel, queue, document_jobs_dlq)
     channel.basic_qos(prefetch_count=1)
     channel.confirm_delivery()
     pending = None
@@ -65,7 +82,7 @@ def run_connection(connection, queue, worker, executor, *, stop=None):
             pending = None
 
 
-def serve(amqp_url, queue, worker, *, stop=None):
+def serve(amqp_url, queue, worker, *, stop=None, document_jobs_dlq=None):
     parameters = pika.URLParameters(amqp_url)
     if not parameters.heartbeat:
         parameters.heartbeat = 30
@@ -76,7 +93,8 @@ def serve(amqp_url, queue, worker, *, stop=None):
     while stop is None or not stop.is_set():
         try:
             with pika.BlockingConnection(parameters) as connection, ThreadPoolExecutor(max_workers=1) as executor:
-                run_connection(connection, queue, worker, executor, stop=stop)
+                run_connection(connection, queue, worker, executor, stop=stop,
+                               document_jobs_dlq=document_jobs_dlq)
         except (pika.exceptions.AMQPError, WorkerAPIUnavailable) as exc:
             # Disconnect without acknowledging; redelivery reuses the staged data or receipt.
             LOG.warning("amqp_connection_retry error=%s", type(exc).__name__)
@@ -89,6 +107,7 @@ def serve(amqp_url, queue, worker, *, stop=None):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--queue", required=True, help="Preconfigured AMQP work queue")
+    parser.add_argument("--document-jobs-dlq", help="Declare the Go document queues and bind rejections to this DLQ")
     parser.add_argument("--backend-url", help="Private Go worker HTTPS origin")
     parser.add_argument("--backend-tls-dir", type=Path)
     parser.add_argument("--state-db", type=Path, help="Persistent AI journal for Go indexing jobs")
@@ -106,6 +125,11 @@ def main(argv=None):
     elif not all(fixture_args):
         parser.error("Use --local-db and --originals for the local fixture.")
 
+    if args.document_jobs_dlq is not None and (
+        not args.backend_url or not args.document_jobs_dlq or args.queue == args.document_jobs_dlq
+    ):
+        parser.error("--document-jobs-dlq requires Go mode and a distinct, non-empty queue name.")
+
     logging.basicConfig(level=logging.INFO)
     settings = Settings.from_env()
     backend = ollama_backend(settings)
@@ -119,7 +143,7 @@ def main(argv=None):
             repository = LocalKnowledge(args.local_db)
             coverage = Coverage(repository, backend, settings, ollama_question_generator(settings))
             worker = JobWorker(repository, LocalOriginals(args.originals), backend, settings, coverage=coverage)
-        serve(url, args.queue, worker)
+        serve(url, args.queue, worker, document_jobs_dlq=args.document_jobs_dlq)
     except KeyboardInterrupt:
         pass
     finally:

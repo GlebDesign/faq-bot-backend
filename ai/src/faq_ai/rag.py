@@ -9,14 +9,13 @@ from faq_ai.config import Settings, require_local_tracing
 from faq_ai.embeddings import BoundedEmbeddings
 from faq_ai.models import Answer, AnswerDraft, AppError, Scope, Source
 from faq_ai.metrics import RequestMetrics
-from faq_ai.parsers import ParseError, chunks_for, parse_bytes, parse_isolated
+from faq_ai.parsers import MAX_SOURCE_BYTES, ParseError, chunks_for, parse_bytes, parse_isolated
 from faq_ai.store import Store, unit_vector
 
 
 PROMPT = ChatPromptTemplate.from_messages([("system", EXTRACTIVE_PROMPT), ("human", "{payload}")])
 PROMPT_VERSION = "faq-extractive-v2"
 MAX_DOCUMENT_BYTES = 2_000_000
-MAX_BINARY_DOCUMENT_BYTES = 10_000_000
 
 
 def digest(text: str) -> str:
@@ -62,7 +61,7 @@ class RagService:
         kind = path.suffix.lower().lstrip(".")
         if kind not in {"txt", "md", "pdf", "docx"}:
             raise AppError("unsupported_format", "Supported formats: UTF-8 TXT/MD, text PDF and DOCX.")
-        limit = MAX_DOCUMENT_BYTES if kind in {"txt", "md"} else MAX_BINARY_DOCUMENT_BYTES
+        limit = MAX_DOCUMENT_BYTES if kind in {"txt", "md"} else MAX_SOURCE_BYTES
         try:
             with path.open("rb") as file:
                 raw = file.read(limit + 1)
