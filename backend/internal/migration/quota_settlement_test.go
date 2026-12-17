@@ -90,10 +90,21 @@ func TestQuotaSettlementAnswerAndReplaySQL(t *testing.T) {
 			quotaExec(t, pool, "UPDATE quota_allocations SET request_count=2 WHERE account_id=$1", in.AccountID)
 			generation := service.NewGeneration(repository.NewQuota(pool))
 			answer := models.GeneratedAnswer{Answer: "Ответ", HasAnswer: state == "completed", KnowledgeRevision: 8}
+			wantSources := []models.CabinetSource{}
 			if answer.HasAnswer {
-				answer.Sources = []models.CabinetSource{{
-					CitationID: "citation_1", DisplayName: "Справка", Locator: "Раздел 1", Excerpt: "Текст источника",
-					DocumentID: "doc_1", DocumentVersion: 2, KnowledgeRevision: 8,
+				job, chunk := seedWorkerDocument(t, pool, in.AccountID, in.AgentID)
+				registerWorkerChunk(t, pool, job, chunk)
+				publishWorkerDocument(t, pool, job)
+				quotaExec(t, pool, `INSERT INTO document_versions(account_id,agent_id,document_id,version,storage_key,knowledge_revision,status)
+ VALUES($1,$2,$3,3,'next-original',9,'ready')`, job.AccountID, job.AgentID, job.DocumentID)
+				quotaExec(t, pool, "UPDATE documents SET current_version=3 WHERE id=$1", job.DocumentID)
+				answer.Sources = []models.SourceClaim{{
+					ChunkID: chunk.ID,
+					Excerpt: "Текст источника", DocumentID: job.DocumentID, DocumentVersion: job.Version,
+				}}
+				wantSources = []models.CabinetSource{{
+					CitationID: "cite_1", DisplayName: "Справка", Locator: "Страница 2", Excerpt: "Текст источника",
+					DocumentID: job.DocumentID, DocumentVersion: job.Version, KnowledgeRevision: job.Revision,
 				}}
 			}
 			got, err := generation.Execute(t.Context(), in.AccountID, in.ID, time.Minute, func(context.Context) (*models.GeneratedAnswer, error) {
@@ -105,7 +116,7 @@ func TestQuotaSettlementAnswerAndReplaySQL(t *testing.T) {
 			var payload models.TestChatAnswer
 			want := models.TestChatAnswer{
 				MessageID: in.MessageID, ConversationID: in.ConversationID, Status: state, Answer: answer.Answer,
-				HasAnswer: answer.HasAnswer, Sources: append([]models.CabinetSource{}, answer.Sources...), RemainingRequests: 1, KnowledgeRevision: 8,
+				HasAnswer: answer.HasAnswer, Sources: wantSources, RemainingRequests: 1, KnowledgeRevision: 8,
 			}
 			if err := json.Unmarshal(got.Result, &payload); err != nil || !reflect.DeepEqual(payload, want) {
 				t.Fatalf("unexpected answer: %+v, %v", payload, err)

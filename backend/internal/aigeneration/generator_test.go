@@ -152,3 +152,21 @@ func TestGenerateRejectsUnverifiedSourcesAndRevision(t *testing.T) {
 		})
 	}
 }
+
+func TestGeneratePreservesSourceClaim(t *testing.T) {
+	generator, err := New(clientFunc(func(_ context.Context, req *aipb.GenerateAnswerRequest) (*aipb.GenerateAnswerResponse, error) {
+		return &aipb.GenerateAnswerResponse{
+			RequestId: req.GetRequestId(), Answer: "Ответ", HasAnswer: true, KnowledgeRevision: req.GetKnowledgeRevision(),
+			Sources: []*aipb.Source{{DocumentId: "document", DocumentVersion: 3, ChunkId: "chunk", Excerpt: "Цитата"}},
+		}, nil
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	answer, err := generator.Generate(t.Context(), "request", "account", "agent", "conversation",
+		models.ChatGenerationContext{Question: "Вопрос", KnowledgeRevision: 4})
+	want := models.SourceClaim{DocumentID: "document", DocumentVersion: 3, ChunkID: "chunk", Excerpt: "Цитата"}
+	if err != nil || len(answer.Sources) != 1 || answer.Sources[0] != want {
+		t.Fatalf("unexpected source: %+v, %v", answer, err)
+	}
+}

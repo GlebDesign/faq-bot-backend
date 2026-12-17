@@ -49,12 +49,21 @@ func (g *Generator) Generate(ctx context.Context, requestID, accountID, agentID,
 	if response == nil || response.GetRequestId() != requestID || response.GetKnowledgeRevision() != input.KnowledgeRevision {
 		return nil, &aiclient.CallError{Code: codes.DataLoss}
 	}
-	if len(response.GetSources()) != 0 {
-		return nil, errors.New("AI sources cannot be verified")
+	if len(response.GetSources()) > 5 {
+		return nil, &aiclient.CallError{Code: codes.DataLoss}
 	}
 	answer := &models.GeneratedAnswer{
 		Answer: response.GetAnswer(), HasAnswer: response.GetHasAnswer(),
-		KnowledgeRevision: response.GetKnowledgeRevision(), Sources: []models.CabinetSource{},
+		KnowledgeRevision: response.GetKnowledgeRevision(), Sources: make([]models.SourceClaim, 0, len(response.GetSources())),
+	}
+	for _, source := range response.GetSources() {
+		if source.GetDocumentId() == "" || source.GetDocumentVersion() < 1 || source.GetChunkId() == "" || source.GetExcerpt() == "" {
+			return nil, &aiclient.CallError{Code: codes.DataLoss}
+		}
+		answer.Sources = append(answer.Sources, models.SourceClaim{
+			DocumentID: source.GetDocumentId(), DocumentVersion: source.GetDocumentVersion(),
+			ChunkID: source.GetChunkId(), Excerpt: source.GetExcerpt(),
+		})
 	}
 	return answer, nil
 }
