@@ -13,14 +13,18 @@ import (
 )
 
 var (
-	ErrInvalidChat  = errors.New("invalid chat request")
-	ErrChatNotFound = errors.New("chat resource not found")
+	ErrInvalidChat       = errors.New("invalid chat request")
+	ErrChatAIUnavailable = errors.New("chat generation unavailable")
+	ErrChatNotFound      = errors.New("chat resource not found")
 )
 
 type ChatStore interface {
 	CreateConversation(context.Context, *sql.Tx, string, string, string, string, string) (models.Conversation, error)
 	AcceptMessage(context.Context, *sql.Tx, models.AIRequestInput, bool) (models.AIRequest, error)
 	GenerationContext(context.Context, string, string, string, string, string) (models.AIRequest, *models.ChatGenerationContext, error)
+	AcceptWidgetMessage(context.Context, *sql.Tx, models.VerifiedWidgetSession, models.AIRequestInput, bool) (models.AIRequest, error)
+	WidgetGenerationContext(context.Context, *sql.Tx, models.VerifiedWidgetSession, string) (models.AIRequest, *models.ChatGenerationContext, error)
+	ListWidgetMessages(context.Context, *sql.Tx, models.VerifiedWidgetSession, int, *models.ChatPosition) ([]models.Message, error)
 	ListConversations(context.Context, string, string, string, int, *models.ChatPosition) ([]models.Conversation, error)
 	ListMessages(context.Context, string, string, string, int, *models.ChatPosition) ([]models.Message, error)
 }
@@ -61,8 +65,12 @@ func (c *Chat) GenerateMessage(ctx context.Context, s Scope, agentID, conversati
 	if err != nil || input == nil {
 		return request, true, err
 	}
-	result, err := c.runtime.Generation.Execute(ctx, s.accountID, request.ID, c.runtime.Timeout, func(ctx context.Context) (*models.GeneratedAnswer, error) {
-		return c.runtime.Generate(ctx, request.ID, s.accountID, agentID, conversationID, *input)
+	return c.executeGeneration(ctx, s.accountID, agentID, conversationID, request, *input)
+}
+
+func (c *Chat) executeGeneration(ctx context.Context, accountID, agentID, conversationID string, request models.AIRequest, input models.ChatGenerationContext) (models.AIRequest, bool, error) {
+	result, err := c.runtime.Generation.Execute(ctx, accountID, request.ID, c.runtime.Timeout, func(ctx context.Context) (*models.GeneratedAnswer, error) {
+		return c.runtime.Generate(ctx, request.ID, accountID, agentID, conversationID, input)
 	})
 	if result.ID != "" {
 		request = result
@@ -99,7 +107,7 @@ func (c *Chat) AcceptMessage(ctx context.Context, s Scope, agent, key, conversat
 	if !auditUUID.MatchString(agent) || !auditUUID.MatchString(conversation) {
 		return models.AIRequest{}, ErrChatNotFound
 	}
-	if !validIdempotencyKey(key) || !utf8.ValidString(message) || strings.ContainsRune(message, 0) || strings.TrimSpace(message) == "" || utf8.RuneCountInString(message) > 4000 {
+	if !validIdempotencyKey(key) || !validChatMessage(message) {
 		return models.AIRequest{}, ErrInvalidChat
 	}
 	in := models.AIRequestInput{
@@ -118,6 +126,10 @@ func (c *Chat) AcceptMessage(ctx context.Context, s Scope, agent, key, conversat
 	return out, nil
 }
 
+func validChatMessage(message string) bool {
+	return utf8.ValidString(message) && !strings.ContainsRune(message, 0) && strings.TrimSpace(message) != "" && utf8.RuneCountInString(message) <= 4000
+}
+
 func (c *Chat) write(ctx context.Context, fn func(context.Context, *sql.Tx) error) error {
 	return db.WithTx(ctx, c.pool, func(ctx context.Context, tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, "SET TRANSACTION ISOLATION LEVEL READ COMMITTED"); err != nil {
@@ -128,8 +140,11 @@ func (c *Chat) write(ctx context.Context, fn func(context.Context, *sql.Tx) erro
 }
 
 func (c *Chat) ListConversations(ctx context.Context, s Scope, agent string, limit int, cursor string) ([]models.Conversation, *string, error) {
+	if err := s.authorizeOwnerOrAdmin(); err != nil {
+		return nil, nil, err
+	}
 	page := chatCursor{Account: s.accountID, Member: s.actorID, Resource: "conversations", Parent: agent}
-	pos, err := c.position(s, page, limit, cursor)
+	pos, err := c.position(page, limit, cursor)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -144,12 +159,19 @@ func (c *Chat) ListConversations(ctx context.Context, s Scope, agent string, lim
 }
 
 func (c *Chat) ListMessages(ctx context.Context, s Scope, conversation string, limit int, cursor string) ([]models.Message, *string, error) {
+	if err := s.authorizeOwnerOrAdmin(); err != nil {
+		return nil, nil, err
+	}
 	page := chatCursor{Account: s.accountID, Member: s.actorID, Resource: "messages", Parent: conversation}
-	pos, err := c.position(s, page, limit, cursor)
+	pos, err := c.position(page, limit, cursor)
 	if err != nil {
 		return nil, nil, err
 	}
 	items, err := c.store.ListMessages(ctx, s.accountID, s.actorID, conversation, limit+1, pos)
+	return c.messagePage(page, limit, items, err)
+}
+
+func (c *Chat) messagePage(page chatCursor, limit int, items []models.Message, err error) ([]models.Message, *string, error) {
 	if err != nil || len(items) <= limit {
 		return items, nil, err
 	}
@@ -167,10 +189,7 @@ type chatCursor struct {
 	Position models.ChatPosition `json:"position"`
 }
 
-func (c *Chat) position(s Scope, page chatCursor, limit int, cursor string) (*models.ChatPosition, error) {
-	if err := s.authorizeOwnerOrAdmin(); err != nil {
-		return nil, err
-	}
+func (c *Chat) position(page chatCursor, limit int, cursor string) (*models.ChatPosition, error) {
 	if !auditUUID.MatchString(page.Parent) {
 		return nil, ErrChatNotFound
 	}

@@ -1,5 +1,6 @@
 FROM golang:1.24-alpine AS build
 WORKDIR /src
+RUN mkdir -m 0700 /api-tmp
 COPY backend/go.mod backend/go.sum ./
 COPY backend/ ./
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /api ./cmd/api && \
@@ -16,6 +17,7 @@ ENTRYPOINT ["/ai-check"]
 FROM scratch AS api
 COPY --from=build /api /api
 COPY --from=build /migrate /migrate
+COPY --from=build --chown=65532:65532 --chmod=0700 /api-tmp /tmp
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build /src/migrations /migrations
 ENV MIGRATIONS_PATH=/migrations

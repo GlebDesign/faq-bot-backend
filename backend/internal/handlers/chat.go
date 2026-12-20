@@ -117,6 +117,10 @@ func (h *ChatHandler) history(w http.ResponseWriter, r *http.Request, conversati
 		writeChatError(w, err)
 		return
 	}
+	writeMessagePage(w, items, next)
+}
+
+func writeMessagePage(w http.ResponseWriter, items []models.Message, next *string) {
 	out := dto.MessagePage{Items: make([]dto.Message, 0, len(items)), NextCursor: next}
 	for _, item := range items {
 		out.Items = append(out.Items, dto.Message{ID: item.ID, ConversationID: item.ConversationID,
@@ -312,6 +316,8 @@ func writeChatError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusNotFound, "not_found", "Ресурс не найден")
 	case errors.Is(err, service.ErrIdempotencyConflict):
 		writeError(w, http.StatusConflict, "idempotency_conflict", "Ключ операции уже использован")
+	case errors.Is(err, service.ErrChatAIUnavailable):
+		writeError(w, http.StatusServiceUnavailable, "ai_unavailable", "Ответ недоступен")
 	case errors.Is(err, service.ErrQuotaExhausted):
 		writeError(w, http.StatusUnprocessableEntity, "package_limit_exhausted", "Лимит обращений исчерпан")
 	default:

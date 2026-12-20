@@ -39,17 +39,17 @@ func (q *Quota) RecoverReservation(ctx context.Context, key models.ReservationKe
 func (q *Quota) settle(ctx, requestCtx context.Context, accountID, requestID string, outcome models.GenerationOutcome, recoverOnly bool) (models.AIRequest, error) {
 	var result models.AIRequest
 	err := q.write(ctx, accountID, func(ctx context.Context, tx *sql.Tx) error {
-		var reservation, agentID, conversationID, operation, messageState string
+		var reservation, agentID, conversationID, operation, messageState, visitorID string
 		var deadline time.Time
 		var stored []byte
 		err := tx.QueryRowContext(ctx, `
-			SELECT q.state,q.deadline_at,r.id,r.message_id,r.state,r.result,r.agent_id,r.conversation_id,r.operation,m.status
+			SELECT q.state,q.deadline_at,r.id,r.message_id,r.state,r.result,r.agent_id,r.conversation_id,r.operation,m.status,COALESCE(r.visitor_id, '')
 			FROM quota_reservations q
 			JOIN ai_requests r ON (r.account_id,r.id)=(q.account_id,q.ai_request_id)
 			JOIN messages m ON (m.account_id,m.agent_id,m.conversation_id,m.id)=(r.account_id,r.agent_id,r.conversation_id,r.message_id)
 			WHERE q.account_id=$1 AND q.ai_request_id=$2
 			FOR NO KEY UPDATE OF q,r,m`, accountID, requestID).
-			Scan(&reservation, &deadline, &result.ID, &result.MessageID, &result.State, &stored, &agentID, &conversationID, &operation, &messageState)
+			Scan(&reservation, &deadline, &result.ID, &result.MessageID, &result.State, &stored, &agentID, &conversationID, &operation, &messageState, &visitorID)
 		if errors.Is(err, sql.ErrNoRows) {
 			return service.ErrQuotaReservationAbsent
 		}
@@ -97,12 +97,26 @@ func (q *Quota) settle(ctx, requestCtx context.Context, accountID, requestID str
 					return db.WrapError("read settlement clock after source verification", err)
 				}
 			}
+			if operation == "widget_message" && generated != nil {
+				revision, err := lockWidgetChat(ctx, tx, accountID, agentID, conversationID, visitorID, nil)
+				switch {
+				case errors.Is(err, service.ErrUnauthorized):
+					failure = models.GenerationCancelled
+				case err != nil:
+					return err
+				case revision < 1 || generated.KnowledgeRevision != revision || !generated.HasAnswer && len(generated.Sources) != 0:
+					failure = models.GenerationFailed
+				}
+				if err := tx.QueryRowContext(ctx, "SELECT clock_timestamp()").Scan(&now); err != nil {
+					return db.WrapError("read widget settlement clock", err)
+				}
+			}
 			switch {
 			case !now.Before(deadline) || errors.Is(requestCtx.Err(), context.DeadlineExceeded):
 				failure = models.GenerationTimedOut
 			case requestCtx.Err() != nil:
 				failure = models.GenerationCancelled
-			case !messagePending || !validGeneratedAnswer(generated, verified, operation == "test_message"):
+			case failure == "" && (!messagePending || !validGeneratedAnswer(generated, verified, operation == "test_message")):
 				failure = models.GenerationFailed
 			}
 		}

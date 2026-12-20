@@ -69,8 +69,7 @@ knowledge revisions, права агента и published snapshot. Если dra
 defaults, revision не повышается.
 
 Изменение draft повышает `config_revision` ровно на один. `published_config_revision`
-и опубликованный snapshot не меняются. Публикация, загрузка media и публичная
-сессия виджета выполняются другими компонентами.
+и опубликованный snapshot не меняются. Снимок обновляется при [публикации бота](BACKEND.md).
 
 ## Хранение и права
 
@@ -79,14 +78,15 @@ defaults, revision не повышается.
 trigger-функцией в той же транзакции. Она работает с правами владельца миграции,
 а `EXECUTE` для `PUBLIC` отозван.
 
-Для роли API выдать минимальные права на новую таблицу:
+Для работы с черновиком роли API нужны следующие права:
 
 ```sql
 GRANT SELECT (account_id, agent_id, draft) ON public.widget_configs TO api_role;
 GRANT UPDATE (draft) ON public.widget_configs TO api_role;
 ```
 
-Роль не должна получать `INSERT`, `DELETE` или `TRUNCATE` на `widget_configs`.
+Публичная сессия требует `SELECT (published)`, публикация требует
+`UPDATE (published)`. Роль не должна получать `INSERT`, `DELETE` или `TRUNCATE` на `widget_configs`.
 Существующие права API на `agents` нужны для scoped чтения и CAS config revision.
 Существующие `SELECT, INSERT, UPDATE` на `agent_operations` используются для
 операции `widget_settings`, replay и сохранения результата. Отдельная таблица

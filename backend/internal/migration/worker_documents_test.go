@@ -185,6 +185,11 @@ func TestVerifiedWidgetSourceVisibilitySQL(t *testing.T) {
 			registerWorkerChunk(t, pool, job, chunk)
 			publishWorkerDocument(t, pool, job)
 			quotaExec(t, pool, "UPDATE agents SET public_sources_enabled=$2 WHERE id=$1", job.AgentID, enabled)
+			quotaExec(t, pool, "UPDATE accounts SET company_name='Учебная компания' WHERE id=$1", in.AccountID)
+			quotaExec(t, pool, "INSERT INTO widget_allowed_origins(account_id,agent_id,origin) VALUES($1,$2,'https://example.test')", in.AccountID, in.AgentID)
+			quotaExec(t, pool, `INSERT INTO widget_sessions(token_hash,account_id,agent_id,conversation_id,visitor_id,origin,config_revision,consent_version,created_at,expires_at)
+				SELECT sha256('session'),$1,$2,$3,$4,'https://example.test',published_config_revision,'v1',now(),now()+interval '30 minutes'
+				FROM agents WHERE id=$2`, in.AccountID, in.AgentID, in.ConversationID, in.VisitorID)
 			generation := service.NewGeneration(repository.NewQuota(pool))
 			got, err := generation.Execute(t.Context(), in.AccountID, in.ID, time.Minute, func(context.Context) (*models.GeneratedAnswer, error) {
 				return &models.GeneratedAnswer{

@@ -52,6 +52,12 @@ type AgentInput struct {
 	Description string `json:"description"`
 }
 
+type AgentPublication struct {
+	KnowledgeRevision    int64
+	ConfigRevision       int64
+	PublicSourcesEnabled bool
+}
+
 type AgentPosition struct {
 	CreatedAt time.Time `json:"created_at"`
 	ID        string    `json:"id"`
