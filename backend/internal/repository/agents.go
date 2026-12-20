@@ -104,3 +104,39 @@ func (a *Agents) RequestInTx(ctx context.Context, tx *sql.Tx, id, accountID, age
 	_, err := tx.ExecContext(ctx, `INSERT INTO agent_cleanup_requests(id,account_id,agent_id) VALUES($1,$2,$3)`, id, accountID, agentID)
 	return db.WrapError("request agent cleanup", err)
 }
+
+func (a *Agents) PublicationSettings(ctx context.Context, tx *sql.Tx, accountID, id string) (string, []string, error) {
+	var company string
+	err := tx.QueryRowContext(ctx, `SELECT COALESCE(company_name, '') FROM accounts WHERE id=$1`, accountID).Scan(&company)
+	if err != nil {
+		return "", nil, db.WrapError("read publication company", err)
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT origin FROM widget_allowed_origins WHERE account_id=$1 AND agent_id=$2`, accountID, id)
+	if err != nil {
+		return "", nil, db.WrapError("read publication origins", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var origins []string
+	for rows.Next() {
+		var origin string
+		if err := rows.Scan(&origin); err != nil {
+			return "", nil, db.WrapError("read publication origin", err)
+		}
+		origins = append(origins, origin)
+	}
+	return company, origins, db.WrapError("iterate publication origins", rows.Err())
+}
+
+func (a *Agents) Publish(ctx context.Context, tx *sql.Tx, agent models.Agent, publicSources bool) (models.Agent, error) {
+	if agent.Status == "published" && agent.PublishedConfigRevision == agent.ConfigRevision && agent.PublicSourcesEnabled == publicSources {
+		return agent, nil
+	}
+	var copied bool
+	err := tx.QueryRowContext(ctx, `UPDATE widget_configs SET published=draft WHERE account_id=$1 AND agent_id=$2 RETURNING true`, agent.AccountID, agent.ID).Scan(&copied)
+	if err != nil {
+		return models.Agent{}, db.WrapError("publish widget config", err)
+	}
+	return scanAgent(tx.QueryRowContext(ctx, `UPDATE agents SET status='published', published_config_revision=config_revision,
+		public_sources_enabled=$3, revision=revision+1 WHERE account_id=$1 AND id=$2 RETURNING `+agentColumns,
+		agent.AccountID, agent.ID, publicSources))
+}

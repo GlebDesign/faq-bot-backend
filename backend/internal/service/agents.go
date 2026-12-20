@@ -23,6 +23,9 @@ var (
 	ErrAgentNotFound       = errors.New("agent not found")
 	ErrInvalidAgent        = errors.New("invalid agent request")
 	ErrRevisionConflict    = errors.New("agent revision conflict")
+	ErrPublicationConflict = errors.New("publication revision conflict")
+	ErrKnowledgeNotReady   = errors.New("knowledge is not ready")
+	ErrPublicationSetup    = errors.New("company name or widget origins missing")
 	ErrIdempotencyConflict = errors.New("agent idempotency conflict")
 )
 
@@ -32,6 +35,8 @@ type AgentStore interface {
 	List(context.Context, string, int, *models.AgentPosition) ([]models.Agent, error)
 	Update(context.Context, *sql.Tx, models.Agent) (models.Agent, error)
 	Delete(context.Context, *sql.Tx, string, string) error
+	PublicationSettings(context.Context, *sql.Tx, string, string) (string, []string, error)
+	Publish(context.Context, *sql.Tx, models.Agent, bool) (models.Agent, error)
 	Reserve(context.Context, *sql.Tx, models.AgentOperation) (models.AgentOperation, error)
 	Complete(context.Context, *sql.Tx, models.AgentOperation) error
 }
@@ -154,38 +159,50 @@ func (a *Agents) List(ctx context.Context, s Scope, limit int, cursor string) ([
 }
 
 func (a *Agents) Create(ctx context.Context, s Scope, key, requestID string, in models.AgentInput) (models.Agent, error) {
-	out, _, err := a.mutate(ctx, s, "create", "", key, requestID, in, 0)
+	out, _, err := a.mutate(ctx, s, "create", "", key, requestID, in, 0, nil)
 	return out, err
 }
 func (a *Agents) Update(ctx context.Context, s Scope, id, key, requestID string, in models.AgentInput, revision int64) (models.Agent, error) {
-	out, _, err := a.mutate(ctx, s, "update", id, key, requestID, in, revision)
+	out, _, err := a.mutate(ctx, s, "update", id, key, requestID, in, revision, nil)
 	return out, err
 }
 func (a *Agents) Delete(ctx context.Context, s Scope, id, key, requestID string) (models.AgentCleanup, error) {
-	_, out, err := a.mutate(ctx, s, "delete", id, key, requestID, models.AgentInput{}, 0)
+	_, out, err := a.mutate(ctx, s, "delete", id, key, requestID, models.AgentInput{}, 0, nil)
 	return out, err
 }
 
-func (a *Agents) mutate(ctx context.Context, s Scope, operation, id, key, requestID string, in models.AgentInput, revision int64) (models.Agent, models.AgentCleanup, error) {
+func (a *Agents) Publish(ctx context.Context, s Scope, id, key, requestID string, in models.AgentPublication) (models.Agent, error) {
+	out, _, err := a.mutate(ctx, s, "publish", id, key, requestID, models.AgentInput{}, 0, &in)
+	return out, err
+}
+
+func (a *Agents) mutate(ctx context.Context, s Scope, operation, id, key, requestID string, in models.AgentInput, revision int64, publication *models.AgentPublication) (models.Agent, models.AgentCleanup, error) {
 	var agent models.Agent
 	var job models.AgentCleanup
 	if err := s.authorizeOwnerOrAdmin(); err != nil {
 		return agent, job, err
 	}
-	if !validIdempotencyKey(key) || operation != "delete" && !validAgent(in) || operation == "update" && revision < 1 {
+	if !validIdempotencyKey(key) || (operation == "create" || operation == "update") && !validAgent(in) || operation == "update" && revision < 1 {
+		return agent, job, ErrInvalidAgent
+	}
+	if publication != nil && (publication.KnowledgeRevision < 1 || publication.ConfigRevision < 1) {
 		return agent, job, ErrInvalidAgent
 	}
 	if operation != "create" && !auditUUID.MatchString(id) {
 		return agent, job, ErrAgentNotFound
 	}
-	payload, err := json.Marshal(struct {
+	payload := any(struct {
 		Input    models.AgentInput
 		Revision int64
 	}{in, revision})
+	if publication != nil {
+		payload = publication
+	}
+	raw, err := json.Marshal(payload)
 	if err != nil {
 		return agent, job, fmt.Errorf("encode agent payload: %w", err)
 	}
-	hash := sha256.Sum256(payload)
+	hash := sha256.Sum256(raw)
 	keyHash := sha256.Sum256([]byte(key))
 	candidate := models.AgentOperation{ID: newUUID(), AccountID: s.accountID, ActorID: s.actorID, Operation: operation, Resource: id, KeyHash: keyHash[:], PayloadHash: hash[:]}
 	err = db.WithTx(ctx, a.pool, func(ctx context.Context, tx *sql.Tx) error {
@@ -233,6 +250,8 @@ func (a *Agents) mutate(ctx context.Context, s Scope, operation, id, key, reques
 			agent.Website = in.Website
 			agent.Description = in.Description
 			agent, err = a.store.Update(ctx, tx, agent)
+		case "publish":
+			agent, err = a.publishInTx(ctx, tx, s.accountID, id, *publication)
 		case "delete":
 			agent, err = a.store.Get(ctx, tx, s.accountID, id, true)
 			if err != nil {
@@ -255,7 +274,10 @@ func (a *Agents) mutate(ctx context.Context, s Scope, operation, id, key, reques
 			metadata["new_status"] = "deleted"
 			metadata["job_id"] = job.ID
 		}
-		action := map[string]string{"create": "agent.created", "update": "agent.updated", "delete": "agent.deleted"}[operation]
+		if operation == "publish" {
+			metadata["new_status"] = "published"
+		}
+		action := map[string]string{"create": "agent.created", "update": "agent.updated", "delete": "agent.deleted", "publish": "agent.published"}[operation]
 		if err := a.audit.WriteInTx(ctx, tx, models.AuditActor{Type: "user", ID: s.actorID}, models.AuditEvent{OperationID: op.ID, Scope: "tenant", AccountID: s.accountID, Action: action, EntityType: "agent", EntityID: agent.ID, Outcome: "success", OccurredAt: time.Now().UTC(), RequestID: requestID, SourceService: "go-api", Metadata: metadata}); err != nil {
 			return err
 		}
@@ -270,4 +292,29 @@ func (a *Agents) mutate(ctx context.Context, s Scope, operation, id, key, reques
 		return a.store.Complete(ctx, tx, op)
 	})
 	return agent, job, err
+}
+
+func (a *Agents) publishInTx(ctx context.Context, tx *sql.Tx, account, id string, in models.AgentPublication) (models.Agent, error) {
+	agent, err := a.store.Get(ctx, tx, account, id, true)
+	if err != nil {
+		return agent, err
+	}
+	if agent.KnowledgeRevision != in.KnowledgeRevision || agent.ConfigRevision != in.ConfigRevision {
+		return agent, ErrPublicationConflict
+	}
+	if agent.ActiveKnowledgeRevision != in.KnowledgeRevision {
+		return agent, ErrKnowledgeNotReady
+	}
+	company, origins, err := a.store.PublicationSettings(ctx, tx, account, id)
+	if err != nil {
+		return agent, err
+	}
+	if strings.TrimSpace(company) != "" {
+		for _, origin := range origins {
+			if validWidgetOrigin(origin) {
+				return a.store.Publish(ctx, tx, agent, in.PublicSourcesEnabled)
+			}
+		}
+	}
+	return agent, ErrPublicationSetup
 }

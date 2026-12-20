@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"faqbot/backend/internal/handlers/dto"
+	"faqbot/backend/internal/models"
 	"faqbot/backend/internal/service"
 )
 
@@ -53,7 +55,7 @@ func (h *WidgetSessionHandler) ServeHTTP(w http.ResponseWriter, r *http.Request)
 	})
 }
 
-func (h *WidgetSessionHandler) cors(next http.Handler) http.Handler {
+func (h *WidgetSessionHandler) cors(next http.Handler, allowGet bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Add("Vary", "Origin")
 		origins := r.Header.Values("Origin")
@@ -65,6 +67,9 @@ func (h *WidgetSessionHandler) cors(next http.Handler) http.Handler {
 			}
 			if allowed {
 				w.Header().Set("Access-Control-Allow-Origin", origins[0])
+				if allowGet {
+					w.Header().Set("Access-Control-Expose-Headers", "Retry-After")
+				}
 			}
 		}
 		if r.Method != http.MethodOptions {
@@ -72,12 +77,34 @@ func (h *WidgetSessionHandler) cors(next http.Handler) http.Handler {
 			return
 		}
 		w.Header().Add("Vary", "Access-Control-Request-Method")
-		if w.Header().Get("Access-Control-Allow-Origin") == "" || r.Header.Get("Access-Control-Request-Method") != http.MethodPost {
+		method := r.Header.Get("Access-Control-Request-Method")
+		if w.Header().Get("Access-Control-Allow-Origin") == "" || (method != http.MethodPost && (!allowGet || method != http.MethodGet)) {
 			writeVisitorContactError(w, service.ErrForbidden)
 			return
 		}
-		w.Header().Set("Access-Control-Allow-Methods", http.MethodPost)
+		w.Header().Set("Access-Control-Allow-Methods", method)
 		w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, Idempotency-Key, X-Request-ID")
 		w.WriteHeader(http.StatusNoContent)
 	})
+}
+
+func verifyWidgetRequest(r *http.Request, verifier WidgetSessionVerifier, requireOrigin bool) (models.VerifiedWidgetSession, error) {
+	auth := r.Header.Values("Authorization")
+	if len(auth) != 1 {
+		return models.VerifiedWidgetSession{}, service.ErrUnauthorized
+	}
+	scheme, token, ok := strings.Cut(auth[0], " ")
+	if !ok || !strings.EqualFold(scheme, "Bearer") || token == "" || strings.ContainsAny(token, " \t,") {
+		return models.VerifiedWidgetSession{}, service.ErrUnauthorized
+	}
+	session, err := verifier.VerifyWidgetSession(r.Context(), token)
+	if err != nil {
+		return models.VerifiedWidgetSession{}, err
+	}
+	origins := r.Header.Values("Origin")
+	if len(origins) > 1 || requireOrigin && len(origins) != 1 ||
+		len(origins) == 1 && session.Origin != "" && origins[0] != session.Origin {
+		return models.VerifiedWidgetSession{}, service.ErrForbidden
+	}
+	return session, nil
 }

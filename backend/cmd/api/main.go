@@ -146,6 +146,7 @@ func run(logger *slog.Logger) (err error) {
 	var documents *handlers.DocumentHandler
 	var widgetConfigs *handlers.WidgetConfigHandler
 	var widgetSessions *handlers.WidgetSessionHandler
+	var widgetChat *handlers.WidgetChatHandler
 	var chat *handlers.ChatHandler
 	var packages *handlers.PackageHandler
 	var support *handlers.SupportHandler
@@ -173,12 +174,14 @@ func run(logger *slog.Logger) (err error) {
 				Generate: aiGenerator.Generate,
 			})
 		}
-		chat = handlers.NewChatHandler(authService, service.NewChat(pool, repository.NewChat(pool), cfg.AgentCursorKey, chatRuntime...), cfg.AuthOrigin)
+		chatService := service.NewChat(pool, repository.NewChat(pool), cfg.AgentCursorKey, chatRuntime...)
+		chat = handlers.NewChatHandler(authService, chatService, cfg.AuthOrigin)
 		packages = handlers.NewPackageHandler(authService, service.NewPackages(pool, repository.NewPackages(pool), quota, audit, cfg.AgentCursorKey), cfg.AuthOrigin)
 		support = handlers.NewSupportHandler(authService, service.NewSupport(pool, repository.NewSupport(pool), audit, cfg.AgentCursorKey), cfg.AuthOrigin)
 		widgetStore := repository.NewWidgetSessions(pool)
 		widgetService := service.NewWidgetSessions(pool, widgetStore)
 		widgetSessions = handlers.NewWidgetSessionHandler(widgetService)
+		widgetChat = handlers.NewWidgetChatHandler(widgetService, chatService)
 		visitorContacts = handlers.NewVisitorContactHandler(authService, service.NewVisitorContacts(pool, repository.NewVisitorContacts(pool), audit, cfg.AgentCursorKey), cfg.AuthOrigin, widgetService)
 		recoveryCtx, stopRecovery := context.WithCancel(ctx)
 		recoveryDone := make(chan struct{})
@@ -192,7 +195,7 @@ func run(logger *slog.Logger) (err error) {
 		}()
 	}
 	server := &http.Server{
-		Handler:           handlers.NewHandler(health, auth, agents, documents, widgetConfigs, chat, packages, auditEvents, support, visitorContacts, widgetSessions),
+		Handler:           handlers.NewHandler(health, auth, agents, documents, widgetConfigs, chat, packages, auditEvents, support, visitorContacts, widgetSessions, widgetChat),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,

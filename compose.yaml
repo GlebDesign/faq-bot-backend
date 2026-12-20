@@ -1,5 +1,29 @@
 name: faq-bot-backend
 
+x-ai: &ai
+  image: faq-ai-runtime:local
+  build:
+    context: .
+    dockerfile: ai/Dockerfile.runtime
+    args:
+      TOKENIZER_MANIFEST: tokenizers/qwen3-1.7b.json
+  restart: unless-stopped
+  read_only: true
+  tmpfs: [/tmp]
+
+x-models: &models
+  OLLAMA_BASE_URL: http://ollama:11434
+  LLM_MODEL: qwen3:1.7b
+  LLM_CONTEXT_TOKENS: '2048'
+  LLM_MAX_TOKENS: '128'
+  LLM_THINKING: 'false'
+  EMBEDDING_MODEL: qwen3-embedding:0.6b
+  EMBEDDING_REVISION: qwen3-embedding-0.6b-v1
+  EMBEDDING_DIMENSION: '1024'
+  MODEL_THREADS: '4'
+  MODEL_KEEP_ALIVE: '120'
+  MIN_SCORE: '0.3'
+
 services:
   db:
     image: postgres:18-alpine
@@ -7,83 +31,208 @@ services:
       POSTGRES_DB: faqbot
       POSTGRES_USER: faq
       POSTGRES_PASSWORD: local-only
-    ports:
-      - "127.0.0.1:5433:5432"
+    ports: ['127.0.0.1:5433:5432']
+    volumes: [postgres-data:/var/lib/postgresql]
     healthcheck:
-      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "faq", "-d", "faqbot"]
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, faq, -d, faqbot]
       interval: 2s
       timeout: 3s
       retries: 30
-    volumes:
-      - postgres-data:/var/lib/postgresql
 
   migrate:
     build:
       context: .
       dockerfile: backend/Dockerfile
     image: faq-bot-backend-local
-    entrypoint: ["/migrate"]
+    entrypoint: [/migrate]
     environment:
       APP_ENV: development
       DATABASE_URL: postgres://faq:local-only@db:5432/faqbot?sslmode=disable
     depends_on:
-      db:
-        condition: service_healthy
-    restart: "no"
+      db: {condition: service_healthy}
+    restart: 'no'
+
+  db-init:
+    image: postgres:18-alpine
+    environment:
+      PGPASSWORD: local-only
+    entrypoint: [/bin/sh, -ec]
+    command:
+      - |
+        psql -h db -U faq -d faqbot -v ON_ERROR_STOP=1 <<'SQL'
+        DO $$do$$ BEGIN
+          IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'faq_ai') THEN
+            CREATE ROLE faq_ai LOGIN PASSWORD 'ai-local-only';
+          END IF;
+        END $$do$$;
+        ALTER ROLE faq_ai SET default_transaction_read_only = on;
+        GRANT CONNECT ON DATABASE faqbot TO faq_ai;
+        GRANT USAGE ON SCHEMA public TO faq_ai;
+        GRANT SELECT ON agents, documents, document_versions, jobs, document_index_chunks TO faq_ai;
+        SQL
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    restart: 'no'
+
+  tls-init:
+    image: alpine:3.22
+    volumes: [tls-data:/tls]
+    entrypoint: [/bin/sh, -ec]
+    command:
+      - |
+        if [ -f /tls/.ready ]; then exit 0; fi
+        apk add --no-cache openssl
+        umask 077
+        mkdir -p /tls/rag /tls/backend /tls/worker-api /tls/worker
+        openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj /CN=faq-local-ca -keyout /tls/ca.key -out /tls/ca.crt
+        issue() {
+          dir="$$1"; kind="$$2"; dns="$$3"; usage="$$4"
+          openssl req -new -newkey rsa:2048 -nodes -subj "/CN=$$dns" -keyout "/tls/$$dir/$$kind.key" -out /tmp/req.csr
+          printf 'subjectAltName=DNS:%s\nextendedKeyUsage=%s\n' "$$dns" "$$usage" > /tmp/ext
+          openssl x509 -req -in /tmp/req.csr -CA /tls/ca.crt -CAkey /tls/ca.key -CAcreateserial -days 365 -extfile /tmp/ext -out "/tls/$$dir/$$kind.crt"
+        }
+        issue rag server faq-ai.internal serverAuth
+        issue backend client faq-backend.internal clientAuth
+        issue worker-api server api serverAuth
+        issue worker client faq-index-worker.internal clientAuth
+        cp /tls/ca.crt /tls/rag/client-ca.crt
+        cp /tls/ca.crt /tls/backend/server-ca.crt
+        cp /tls/ca.crt /tls/worker-api/client-ca.crt
+        cp /tls/ca.crt /tls/worker/server-ca.crt
+        rm -f /tls/ca.key /tls/ca.srl
+        chown -R 65532:65532 /tls
+        chmod 700 /tls /tls/rag /tls/backend /tls/worker-api /tls/worker
+        touch /tls/.ready
+    restart: 'no'
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    environment:
+      RABBITMQ_DEFAULT_USER: faq
+      RABBITMQ_DEFAULT_PASS: local-only
+    ports: ['127.0.0.1:15672:15672']
+    volumes: [rabbitmq-data:/var/lib/rabbitmq]
+    healthcheck:
+      test: [CMD, rabbitmq-diagnostics, -q, ping]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:latest
+    volumes: [ollama-data:/root/.ollama]
+    healthcheck:
+      test: [CMD, ollama, list]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  ollama-init:
+    image: ollama/ollama:latest
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: [/bin/sh, -ec]
+    command: ['ollama pull qwen3:1.7b && ollama pull qwen3-embedding:0.6b']
+    depends_on:
+      ollama: {condition: service_healthy}
+    restart: 'no'
 
   api:
     build:
       context: .
       dockerfile: backend/Dockerfile
     image: faq-bot-backend-local
-    env_file:
-      - path: ./backend/.env.compose
-        required: false
+    env_file: [./backend/.env.compose]
     environment:
       APP_ENV: development
-      HTTP_LISTEN_ADDR: ":8080"
+      HTTP_LISTEN_ADDR: ':8080'
       DATABASE_URL: postgres://faq:local-only@db:5432/faqbot?sslmode=disable
-    ports:
-      - "127.0.0.1:${BACKEND_PORT:-8080}:8080"
-    depends_on:
-      db:
-        condition: service_healthy
-      migrate:
-        condition: service_completed_successfully
-
-  ai:
-    profiles: ["ai"]
-    build:
-      context: .
-      dockerfile: ai/Dockerfile.grpc
-    command:
-      - --listen
-      - "0.0.0.0:50051"
-      - --tls-dir
-      - /run/faq-tls
-      - --client-identity
-      - "${AI_CLIENT_IDENTITY:-faq-backend.internal}"
+      AI_ADDRESS: ai-rag:50051
+      AI_SERVER_NAME: faq-ai.internal
+      AI_TLS_DIR: /tls/backend
+      AI_TIMEOUT: 20s
+      AMQP_URL: amqp://faq:local-only@rabbitmq:5672/
+      AMQP_RESULTS_EXCHANGE_TYPE: direct
+      AMQP_DOCUMENT_JOBS_DLQ: faq.ai-document-jobs.dlq
+      DOCUMENT_STORAGE: postgres
+      AI_WORKER_LISTEN_ADDR: '0.0.0.0:8443'
+      AI_WORKER_TLS_DIR: /tls/worker-api
+      AI_WORKER_DNS_NAME: faq-index-worker.internal
+    ports: ['127.0.0.1:${BACKEND_PORT:-8080}:8080']
     volumes:
-      - type: bind
-        source: "${AI_SERVER_TLS_DIR:-./ai/.runtime/tls}/server.crt"
-        target: /run/faq-tls/server.crt
+      - type: volume
+        source: tls-data
+        target: /tls/backend
         read_only: true
-        bind:
-          create_host_path: false
-      # On Linux, grant only the container UID read access to the private key:
-      # setfacl --set u::rw-,u:65532:r--,g::---,m::r--,o::--- /path/to/server.key
-      - type: bind
-        source: "${AI_SERVER_TLS_DIR:-./ai/.runtime/tls}/server.key"
-        target: /run/faq-tls/server.key
+        volume: {subpath: backend}
+      - type: volume
+        source: tls-data
+        target: /tls/worker-api
         read_only: true
-        bind:
-          create_host_path: false
-      - type: bind
-        source: "${AI_SERVER_TLS_DIR:-./ai/.runtime/tls}/client-ca.crt"
-        target: /run/faq-tls/client-ca.crt
+        volume: {subpath: worker-api}
+    depends_on:
+      db-init: {condition: service_completed_successfully}
+      tls-init: {condition: service_completed_successfully}
+      rabbitmq: {condition: service_healthy}
+    restart: unless-stopped
+
+  ai-worker:
+    <<: *ai
+    environment:
+      <<: *models
+      AI_AMQP_URL: amqp://faq:local-only@rabbitmq:5672/
+    command: [faq_ai.amqp_worker, --queue, faq.ai-document-jobs, --document-jobs-dlq, faq.ai-document-jobs.dlq, --backend-url, 'https://api:8443', --backend-tls-dir, /tls/worker, --state-db, /var/lib/faq-ai/index.sqlite3]
+    volumes:
+      - ai-index:/var/lib/faq-ai
+      - type: volume
+        source: tls-data
+        target: /tls/worker
         read_only: true
-        bind:
-          create_host_path: false
+        volume: {subpath: worker}
+    depends_on:
+      api: {condition: service_started}
+      ollama-init: {condition: service_completed_successfully}
+      rabbitmq: {condition: service_healthy}
+      tls-init: {condition: service_completed_successfully}
+
+  ai-rag:
+    <<: *ai
+    environment:
+      <<: *models
+      AI_SNAPSHOT_DATABASE_URL: postgres://faq_ai:ai-local-only@db:5432/faqbot?sslmode=disable
+    command: [faq_ai.rag_grpc, --listen, '0.0.0.0:50051', --tls-dir, /tls/rag, --client-identity, faq-backend.internal, --state-db, /var/lib/faq-ai/index.sqlite3]
+    volumes:
+      - ai-index:/var/lib/faq-ai
+      - type: volume
+        source: tls-data
+        target: /tls/rag
+        read_only: true
+        volume: {subpath: rag}
+    depends_on:
+      db-init: {condition: service_completed_successfully}
+      tls-init: {condition: service_completed_successfully}
+      ollama-init: {condition: service_completed_successfully}
+
+  frontend:
+    build:
+      context: ../pp_front/faq-bot-frontend
+      dockerfile: Dockerfile
+    environment:
+      VITE_AUTH_MODE: real
+      VITE_AGENTS_MODE: real
+      VITE_API_MODE: real
+      VITE_API_URL: /api
+      API_PROXY_TARGET: http://api:8080
+    ports: ['127.0.0.1:5173:5173']
+    depends_on:
+      api: {condition: service_started}
+    restart: unless-stopped
 
 volumes:
   postgres-data:
+  rabbitmq-data:
+  ollama-data:
+  ai-index:
+  tls-data:

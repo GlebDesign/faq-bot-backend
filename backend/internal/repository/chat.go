@@ -35,22 +35,26 @@ func (r *Chat) CreateConversation(ctx context.Context, tx *sql.Tx, accountID, me
 }
 
 func (r *Chat) AcceptMessage(ctx context.Context, tx *sql.Tx, in models.AIRequestInput, requireReady bool) (models.AIRequest, error) {
-	hash, err := aiRequestHash(in)
-	if err != nil {
-		return models.AIRequest{}, err
-	}
 	ready, err := lockChatWrite(ctx, tx, in.AccountID, in.MemberID, in.AgentID, in.ConversationID)
 	if err != nil {
 		return models.AIRequest{}, err
 	}
+	return acceptScopedMessage(ctx, tx, in, !requireReady || ready)
+}
+
+func acceptScopedMessage(ctx context.Context, tx *sql.Tx, in models.AIRequestInput, ready bool) (models.AIRequest, error) {
+	hash, err := aiRequestHash(in)
+	if err != nil {
+		return models.AIRequest{}, err
+	}
 	var out models.AIRequest
-	if requireReady && !ready {
+	if ready {
+		out, err = createOrReadAIRequest(ctx, tx, in, hash, true)
+	} else {
 		out, err = readAIRequest(ctx, tx, in, hash)
 		if errors.Is(err, sql.ErrNoRows) {
 			return models.AIRequest{}, service.ErrChatNotFound
 		}
-	} else {
-		out, err = createOrReadAIRequest(ctx, tx, in, hash, true)
 	}
 	if errors.Is(err, ErrAIRequestConflict) {
 		return models.AIRequest{}, errors.Join(service.ErrIdempotencyConflict, err)
@@ -92,30 +96,39 @@ func (r *Chat) GenerationContext(ctx context.Context, accountID, memberID, agent
 	if !ready {
 		return request, nil, nil
 	}
-	rows, err := r.pool.QueryContext(ctx, `SELECT question,answer FROM messages
+	err = loadGenerationHistory(ctx, r.pool, accountID, agentID, conversationID, createdAt, request.MessageID, &out)
+	return request, &out, err
+}
+
+type chatQueryer interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}
+
+func loadGenerationHistory(ctx context.Context, queryer chatQueryer, accountID, agentID, conversationID string, createdAt time.Time, messageID string, out *models.ChatGenerationContext) error {
+	rows, err := queryer.QueryContext(ctx, `SELECT question,answer FROM messages
   WHERE account_id=$1 AND agent_id=$2 AND conversation_id=$3 AND status IN ('completed','no_answer') AND answer IS NOT NULL
     AND (created_at,id)<($4,$5)
-  ORDER BY created_at DESC,id DESC LIMIT 5`, accountID, agentID, conversationID, createdAt, request.MessageID)
+  ORDER BY created_at DESC,id DESC LIMIT 5`, accountID, agentID, conversationID, createdAt, messageID)
 	if err != nil {
-		return models.AIRequest{}, nil, db.WrapError("read generation history", err)
+		return db.WrapError("read generation history", err)
 	}
 	defer func() { _ = rows.Close() }()
 	var previous []models.ChatHistoryMessage
 	for rows.Next() {
 		var question, answer string
 		if err := rows.Scan(&question, &answer); err != nil {
-			return models.AIRequest{}, nil, db.WrapError("read generation history row", err)
+			return db.WrapError("read generation history row", err)
 		}
 		previous = append(previous, models.ChatHistoryMessage{Role: "user", Text: question}, models.ChatHistoryMessage{Role: "assistant", Text: answer})
 	}
 	if err := rows.Err(); err != nil {
-		return models.AIRequest{}, nil, db.WrapError("iterate generation history", err)
+		return db.WrapError("iterate generation history", err)
 	}
 	out.History = make([]models.ChatHistoryMessage, 0, len(previous))
 	for i := len(previous) - 1; i >= 0; i -= 2 {
 		out.History = append(out.History, previous[i-1], previous[i])
 	}
-	return request, &out, nil
+	return nil
 }
 
 func lockChatWrite(ctx context.Context, tx *sql.Tx, accountID, memberID, agentID, conversationID string) (bool, error) {

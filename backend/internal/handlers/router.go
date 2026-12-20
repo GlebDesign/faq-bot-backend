@@ -23,6 +23,7 @@ var requestIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,80}$`)
 func NewHandler(health *Health, endpoints ...http.Handler) http.Handler {
 	mux := http.NewServeMux()
 	var widgetSessions *WidgetSessionHandler
+	var widgetChat *WidgetChatHandler
 	var publicContacts *VisitorContactHandler
 	for _, endpoint := range endpoints {
 		switch h := endpoint.(type) {
@@ -58,6 +59,8 @@ func NewHandler(health *Health, endpoints ...http.Handler) http.Handler {
 					publicContacts = h
 				}
 			}
+		case *WidgetChatHandler:
+			widgetChat = h
 		case *WidgetSessionHandler:
 			widgetSessions = h
 		case *DocumentHandler:
@@ -71,6 +74,7 @@ func NewHandler(health *Health, endpoints ...http.Handler) http.Handler {
 		case *AgentHandler:
 			if h != nil {
 				mux.Handle("/api/v1/agents", h)
+				mux.Handle("/api/v1/agents/{id}/publish", h)
 				mux.Handle("/api/v1/agents/", h)
 			}
 		case *AuditHandler:
@@ -86,12 +90,15 @@ func NewHandler(health *Health, endpoints ...http.Handler) http.Handler {
 		}
 	}
 	if widgetSessions != nil {
-		mux.Handle(widgetSessionsPath, widgetSessions.cors(widgetSessions))
+		mux.Handle(widgetSessionsPath, widgetSessions.cors(widgetSessions, false))
+	}
+	if widgetChat != nil && widgetSessions != nil {
+		mux.Handle(widgetMessagesPath, widgetSessions.cors(widgetChat, true))
 	}
 	if publicContacts != nil {
 		var endpoint http.Handler = publicContacts
 		if widgetSessions != nil {
-			endpoint = widgetSessions.cors(endpoint)
+			endpoint = widgetSessions.cors(endpoint, false)
 		}
 		mux.Handle(visitorContactCreatePath, endpoint)
 	}

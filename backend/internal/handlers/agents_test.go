@@ -105,10 +105,12 @@ func newAgentFixtureWithChat(t *testing.T, newChat func(*sql.DB) *service.Chat) 
 	f := &agentFixture{pool: pool, auth: service.New(repository.NewAuth(pool), agentProvider{}), store: repository.NewAgents(pool), audit: service.NewAudit(repository.NewAudit())}
 	f.agents = service.NewAgents(pool, f.store, f.audit, f.store, agentCursorKey)
 	widgetConfigs := service.NewWidgetConfigs(pool, repository.NewWidgetConfigs(pool), f.store, f.audit)
-	chat := NewChatHandler(f.auth, newChat(pool), agentOrigin)
+	chatService := newChat(pool)
+	chat := NewChatHandler(f.auth, chatService, agentOrigin)
+	widgetSessions := service.NewWidgetSessions(pool, repository.NewWidgetSessions(pool))
 	packages := NewPackageHandler(f.auth, service.NewPackages(pool, repository.NewPackages(pool), repository.NewQuota(pool), f.audit, agentCursorKey), agentOrigin)
 	auditRead := NewAuditHandler(f.auth, service.NewAuditRead(pool, repository.NewAuditReader(pool), f.audit, agentCursorKey), agentOrigin)
-	f.server = httptest.NewServer(NewHandler(&Health{}, NewAuthHandler(f.auth, agentOrigin, true), NewAgentHandler(f.auth, f.agents, agentOrigin), NewWidgetConfigHandler(f.auth, widgetConfigs, agentOrigin), chat, packages, auditRead))
+	f.server = httptest.NewServer(NewHandler(&Health{}, NewAuthHandler(f.auth, agentOrigin, true), NewAgentHandler(f.auth, f.agents, agentOrigin), NewWidgetConfigHandler(f.auth, widgetConfigs, agentOrigin), chat, packages, auditRead, NewWidgetSessionHandler(widgetSessions), NewWidgetChatHandler(widgetSessions, chatService)))
 	t.Cleanup(f.server.Close)
 	return f
 }
@@ -142,7 +144,11 @@ func (f *agentFixture) doRequest(ctx context.Context, c agentClient, method, pat
 		req.Header.Set("If-Match", revision)
 	}
 	for name, value := range headers {
-		req.Header.Set(name, value)
+		if value == "" {
+			req.Header.Del(name)
+		} else {
+			req.Header.Set(name, value)
+		}
 	}
 	response, err := f.server.Client().Do(req)
 	if err != nil {

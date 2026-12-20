@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"faqbot/backend/internal/handlers/dto"
 	"faqbot/backend/internal/models"
 	"faqbot/backend/internal/service"
 )
@@ -24,6 +25,7 @@ type AgentService interface {
 	Create(context.Context, service.Scope, string, string, models.AgentInput) (models.Agent, error)
 	Update(context.Context, service.Scope, string, string, string, models.AgentInput, int64) (models.Agent, error)
 	Delete(context.Context, service.Scope, string, string, string) (models.AgentCleanup, error)
+	Publish(context.Context, service.Scope, string, string, string, models.AgentPublication) (models.Agent, error)
 }
 type AgentHandler struct {
 	sessions CabinetSessions
@@ -37,6 +39,10 @@ func NewAgentHandler(sessions CabinetSessions, agents AgentService, origin strin
 
 func (a *AgentHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimPrefix(r.URL.Path, "/api/v1/agents")
+	publication := r.Pattern == "/api/v1/agents/{id}/publish"
+	if publication {
+		id = strings.TrimSuffix(id, "/publish")
+	}
 	collection := id == ""
 	if !collection {
 		if !strings.HasPrefix(id, "/") || strings.Contains(id[1:], "/") || len(id) == 1 {
@@ -50,6 +56,10 @@ func (a *AgentHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !collection {
 		allow = "GET, PATCH, DELETE"
 		valid = r.Method == http.MethodGet || r.Method == http.MethodPatch || r.Method == http.MethodDelete
+	}
+	if publication {
+		allow = "POST"
+		valid = r.Method == http.MethodPost
 	}
 	if !valid {
 		w.Header().Set("Allow", allow)
@@ -90,6 +100,10 @@ func (a *AgentHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	requestID := rand.Text()
+	if publication {
+		a.publish(w, r, scope, id, requestID)
+		return
+	}
 	switch r.Method {
 	case http.MethodGet:
 		if collection {
@@ -177,6 +191,25 @@ func (a *AgentHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 202, job)
 	}
 }
+func (a *AgentHandler) publish(w http.ResponseWriter, r *http.Request, scope service.Scope, id, requestID string) {
+	fields := readJSONObject(w, r, 4096)
+	var in dto.PublishRequest
+	knowledge, err := strconv.ParseInt(string(fields["knowledge_revision"]), 10, 64)
+	config, configErr := strconv.ParseInt(string(fields["config_revision"]), 10, 64)
+	sources := string(fields["public_sources_enabled"])
+	if len(fields) != 3 || err != nil || configErr != nil || knowledge < 1 || config < 1 || (sources != "false" && sources != "true") {
+		a.writeError(w, service.ErrInvalidAgent)
+		return
+	}
+	in.KnowledgeRevision, in.ConfigRevision, in.PublicSourcesEnabled = knowledge, config, sources == "true"
+	agent, err := a.agents.Publish(r.Context(), scope, id, r.Header.Get("Idempotency-Key"), requestID, models.AgentPublication(in))
+	if err != nil {
+		a.writeError(w, err)
+		return
+	}
+	a.writeAgent(w, http.StatusOK, agent)
+}
+
 func decodeAgent(w http.ResponseWriter, r *http.Request) (models.AgentInput, error) {
 	fields := readJSONObject(w, r, 1<<20)
 	var in models.AgentInput
@@ -212,6 +245,18 @@ func (a *AgentHandler) writeError(w http.ResponseWriter, err error) {
 		status = 404
 		code = "not_found"
 		message = "Ресурс не найден"
+	case errors.Is(err, service.ErrPublicationConflict):
+		status = 409
+		code = "revision_conflict"
+		message = "Версия базы знаний или настроек виджета изменилась"
+	case errors.Is(err, service.ErrKnowledgeNotReady):
+		status = 422
+		code = "knowledge_not_ready"
+		message = "Нет готовой базы знаний"
+	case errors.Is(err, service.ErrPublicationSetup):
+		status = 422
+		code = "validation_error"
+		message = "Укажите название компании и разрешённые origins виджета"
 	case errors.Is(err, service.ErrRevisionConflict):
 		status = 412
 		code = "revision_conflict"
