@@ -105,28 +105,6 @@ func (a *Agents) RequestInTx(ctx context.Context, tx *sql.Tx, id, accountID, age
 	return db.WrapError("request agent cleanup", err)
 }
 
-func (a *Agents) PublicationSettings(ctx context.Context, tx *sql.Tx, accountID, id string) (string, []string, error) {
-	var company string
-	err := tx.QueryRowContext(ctx, `SELECT COALESCE(company_name, '') FROM accounts WHERE id=$1`, accountID).Scan(&company)
-	if err != nil {
-		return "", nil, db.WrapError("read publication company", err)
-	}
-	rows, err := tx.QueryContext(ctx, `SELECT origin FROM widget_allowed_origins WHERE account_id=$1 AND agent_id=$2`, accountID, id)
-	if err != nil {
-		return "", nil, db.WrapError("read publication origins", err)
-	}
-	defer func() { _ = rows.Close() }()
-	var origins []string
-	for rows.Next() {
-		var origin string
-		if err := rows.Scan(&origin); err != nil {
-			return "", nil, db.WrapError("read publication origin", err)
-		}
-		origins = append(origins, origin)
-	}
-	return company, origins, db.WrapError("iterate publication origins", rows.Err())
-}
-
 func (a *Agents) Publish(ctx context.Context, tx *sql.Tx, agent models.Agent, publicSources bool) (models.Agent, error) {
 	if agent.Status == "published" && agent.PublishedConfigRevision == agent.ConfigRevision && agent.PublicSourcesEnabled == publicSources {
 		return agent, nil

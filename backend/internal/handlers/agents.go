@@ -253,10 +253,6 @@ func (a *AgentHandler) writeError(w http.ResponseWriter, err error) {
 		status = 422
 		code = "knowledge_not_ready"
 		message = "Нет готовой базы знаний"
-	case errors.Is(err, service.ErrPublicationSetup):
-		status = 422
-		code = "validation_error"
-		message = "Укажите название компании и разрешённые origins виджета"
 	case errors.Is(err, service.ErrRevisionConflict):
 		status = 412
 		code = "revision_conflict"

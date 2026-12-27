@@ -25,7 +25,6 @@ var (
 	ErrRevisionConflict    = errors.New("agent revision conflict")
 	ErrPublicationConflict = errors.New("publication revision conflict")
 	ErrKnowledgeNotReady   = errors.New("knowledge is not ready")
-	ErrPublicationSetup    = errors.New("company name or widget origins missing")
 	ErrIdempotencyConflict = errors.New("agent idempotency conflict")
 )
 
@@ -35,7 +34,6 @@ type AgentStore interface {
 	List(context.Context, string, int, *models.AgentPosition) ([]models.Agent, error)
 	Update(context.Context, *sql.Tx, models.Agent) (models.Agent, error)
 	Delete(context.Context, *sql.Tx, string, string) error
-	PublicationSettings(context.Context, *sql.Tx, string, string) (string, []string, error)
 	Publish(context.Context, *sql.Tx, models.Agent, bool) (models.Agent, error)
 	Reserve(context.Context, *sql.Tx, models.AgentOperation) (models.AgentOperation, error)
 	Complete(context.Context, *sql.Tx, models.AgentOperation) error
@@ -305,16 +303,5 @@ func (a *Agents) publishInTx(ctx context.Context, tx *sql.Tx, account, id string
 	if agent.ActiveKnowledgeRevision != in.KnowledgeRevision {
 		return agent, ErrKnowledgeNotReady
 	}
-	company, origins, err := a.store.PublicationSettings(ctx, tx, account, id)
-	if err != nil {
-		return agent, err
-	}
-	if strings.TrimSpace(company) != "" {
-		for _, origin := range origins {
-			if validWidgetOrigin(origin) {
-				return a.store.Publish(ctx, tx, agent, in.PublicSourcesEnabled)
-			}
-		}
-	}
-	return agent, ErrPublicationSetup
+	return a.store.Publish(ctx, tx, agent, in.PublicSourcesEnabled)
 }
