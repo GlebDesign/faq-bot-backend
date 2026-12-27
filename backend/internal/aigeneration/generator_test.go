@@ -2,6 +2,8 @@ package aigeneration
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -9,6 +11,7 @@ import (
 	"faqbot/backend/internal/aipb"
 	"faqbot/backend/internal/models"
 
+	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -168,5 +171,32 @@ func TestGeneratePreservesSourceClaim(t *testing.T) {
 	want := models.SourceClaim{DocumentID: "document", DocumentVersion: 3, ChunkID: "chunk", Excerpt: "Цитата"}
 	if err != nil || len(answer.Sources) != 1 || answer.Sources[0] != want {
 		t.Fatalf("unexpected source: %+v, %v", answer, err)
+	}
+}
+
+func TestGeneratePreservesRPCFailure(t *testing.T) {
+	for _, tc := range []struct {
+		code codes.Code
+		want models.GenerationFailure
+	}{
+		{codes.InvalidArgument, models.GenerationRejected},
+		{codes.ResourceExhausted, models.GenerationExhausted},
+		{codes.FailedPrecondition, models.GenerationPrecondition},
+		{codes.Internal, models.GenerationInternal},
+	} {
+		t.Run(tc.code.String(), func(t *testing.T) {
+			cause := fmt.Errorf("generate answer: %w", &aiclient.CallError{Code: tc.code})
+			generator, err := New(clientFunc(func(context.Context, *aipb.GenerateAnswerRequest) (*aipb.GenerateAnswerResponse, error) {
+				return nil, cause
+			}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = generator.Generate(t.Context(), "request", "account", "agent", "conversation",
+				models.ChatGenerationContext{Question: "Вопрос", KnowledgeRevision: 1})
+			if !errors.Is(err, tc.want) || !errors.Is(err, cause) {
+				t.Fatalf("expected %s and original error, got %v", tc.want, err)
+			}
+		})
 	}
 }

@@ -72,7 +72,9 @@ func (g *Generation) Execute(ctx context.Context, accountID, requestID string, t
 	case errors.Is(callErr, context.Canceled):
 		outcome.Failure = models.GenerationCancelled
 	case callErr != nil:
-		outcome.Failure = models.GenerationFailed
+		if !errors.As(callErr, &outcome.Failure) {
+			outcome.Failure = models.GenerationFailed
+		}
 	default:
 		outcome.Answer = answer
 	}

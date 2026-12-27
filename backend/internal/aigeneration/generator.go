@@ -40,11 +40,7 @@ func (g *Generator) Generate(ctx context.Context, requestID, accountID, agentID,
 	}
 	response, err := g.client.Generate(ctx, request)
 	if err != nil {
-		var callErr *aiclient.CallError
-		if errors.As(err, &callErr) {
-			return nil, callErr
-		}
-		return nil, err
+		return nil, generationError(err)
 	}
 	if response == nil || response.GetRequestId() != requestID || response.GetKnowledgeRevision() != input.KnowledgeRevision {
 		return nil, &aiclient.CallError{Code: codes.DataLoss}
@@ -66,4 +62,23 @@ func (g *Generator) Generate(ctx context.Context, requestID, accountID, agentID,
 		})
 	}
 	return answer, nil
+}
+
+func generationError(err error) error {
+	var callErr *aiclient.CallError
+	if !errors.As(err, &callErr) {
+		return err
+	}
+	switch callErr.Code {
+	case codes.InvalidArgument:
+		return errors.Join(models.GenerationRejected, err)
+	case codes.ResourceExhausted:
+		return errors.Join(models.GenerationExhausted, err)
+	case codes.FailedPrecondition:
+		return errors.Join(models.GenerationPrecondition, err)
+	case codes.Internal:
+		return errors.Join(models.GenerationInternal, err)
+	default:
+		return err
+	}
 }
