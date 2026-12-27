@@ -127,7 +127,9 @@ func (c *Chat) AcceptMessage(ctx context.Context, s Scope, agent, key, conversat
 }
 
 func validChatMessage(message string) bool {
-	return utf8.ValidString(message) && !strings.ContainsRune(message, 0) && strings.TrimSpace(message) != "" && utf8.RuneCountInString(message) <= 4000
+	const maxRunes = 4000
+	return utf8.ValidString(message) && !strings.ContainsRune(message, 0) &&
+		strings.TrimSpace(message) != "" && utf8.RuneCountInString(message) <= maxRunes
 }
 
 func (c *Chat) write(ctx context.Context, fn func(context.Context, *sql.Tx) error) error {

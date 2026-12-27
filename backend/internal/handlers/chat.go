@@ -217,17 +217,19 @@ func validChatResultText(s string, maxRunes int) bool {
 
 func writeChatFailure(w http.ResponseWriter, op models.AIRequest) {
 	var result struct {
-		Status string `json:"status"`
-		Code   string `json:"code"`
+		Status string                   `json:"status"`
+		Code   models.GenerationFailure `json:"code"`
 	}
 	if err := json.Unmarshal(op.Result, &result); err != nil || result.Status != op.State {
 		writeChatError(w, errInvalidChatResult)
 		return
 	}
 	switch result.Code {
-	case "ai_unavailable":
+	case models.GenerationFailed, models.GenerationExhausted, models.GenerationPrecondition:
 		writeError(w, http.StatusServiceUnavailable, "ai_unavailable", "Ответ недоступен")
-	case "deadline_exceeded":
+	case models.GenerationRejected, models.GenerationInternal:
+		writeError(w, http.StatusInternalServerError, "internal_error", "Внутренняя ошибка")
+	case models.GenerationTimedOut:
 		writeError(w, http.StatusGatewayTimeout, "deadline_exceeded", "Время ожидания ответа истекло")
 	default:
 		writeChatError(w, errInvalidChatResult)

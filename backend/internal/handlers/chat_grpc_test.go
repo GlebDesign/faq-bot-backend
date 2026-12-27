@@ -10,10 +10,12 @@ import (
 	"crypto/x509/pkix"
 	"database/sql"
 	"errors"
+	"fmt"
 	"io"
 	"math/big"
 	"net"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -36,7 +38,8 @@ import (
 const chatRPCDeadlineQuestion = "Вопрос с ошибкой AI"
 const chatRPCDeadlineMessage = "test deadline from chat probe"
 
-func TestChatHTTPGenerationGRPCSQL(t *testing.T) {
+func newChatRPCFixture(t *testing.T) (*agentFixture, *chatRPCProbe) {
+	t.Helper()
 	const timeout = 5 * time.Second
 	rpc := &chatRPCProbe{requests: make(chan *aipb.GenerateAnswerRequest, 4)}
 	f := newAgentFixtureWithChat(t, func(pool *sql.DB) *service.Chat {
@@ -69,6 +72,11 @@ func TestChatHTTPGenerationGRPCSQL(t *testing.T) {
 			},
 		})
 	})
+	return f, rpc
+}
+
+func TestChatHTTPGenerationGRPCSQL(t *testing.T) {
+	f, rpc := newChatRPCFixture(t)
 	owner := f.login(t, "owner@example.org")
 	accountID := owner.identity.AccountID
 	agentID := createChatAgent(t, f, owner, "agent")
@@ -206,7 +214,22 @@ func (s *chatRPCProbe) GenerateAnswer(ctx context.Context, req *aipb.GenerateAns
 	case <-ctx.Done():
 		return nil, status.FromContextError(ctx.Err()).Err()
 	}
-	if req.GetQuestion() == chatRPCDeadlineQuestion {
+	switch req.GetQuestion() {
+	case "rejected":
+		return nil, status.Error(codes.InvalidArgument, "invalid_input")
+	case "internal":
+		return nil, status.Error(codes.Internal, "private details")
+	case "exhausted":
+		return nil, status.Error(codes.ResourceExhausted, "context_limit")
+	case "busy":
+		return nil, status.Error(codes.ResourceExhausted, "generation_busy")
+	case "precondition":
+		return nil, status.Error(codes.FailedPrecondition, "stale_index")
+	case "offline":
+		return nil, status.Error(codes.Unavailable, "private details")
+	case "cancelled":
+		return nil, status.Error(codes.Canceled, "private details")
+	case chatRPCDeadlineQuestion:
 		return nil, status.Error(codes.DeadlineExceeded, chatRPCDeadlineMessage)
 	}
 	return &aipb.GenerateAnswerResponse{
@@ -277,4 +300,141 @@ func startChatRPCProbe(t *testing.T, probe *chatRPCProbe) (string, *tls.Config) 
 		}
 	})
 	return listener.Addr().String(), clientTLS
+}
+
+func TestChatInputAndRPCFailuresSQL(t *testing.T) {
+	t.Run("cabinet", func(t *testing.T) { checkChatEndpoint(t, false) })
+	t.Run("widget", func(t *testing.T) { checkChatEndpoint(t, true) })
+}
+
+func checkChatEndpoint(t *testing.T, widget bool) {
+	f, rpc := newChatRPCFixture(t)
+	owner := f.login(t, "owner@example.org")
+	agent := createChatAgent(t, f, owner, "agent")
+	account := owner.identity.AccountID
+	if _, err := f.pool.ExecContext(t.Context(), "UPDATE quota_allocations SET request_count=20 WHERE account_id=$1", account); err != nil {
+		t.Fatal(db.WrapError("prepare chat quota", err))
+	}
+	var headers map[string]string
+	var conversationID string
+	path := "/api/v1/agents/" + agent + "/test-chat/messages"
+	client := owner
+	route := "/api/v1/agents/{id}/test-chat/messages"
+	if widget {
+		session := publishChatWidget(t, f, owner, agent)
+		path, route = widgetMessagesPath, widgetMessagesPath
+		headers = map[string]string{"Origin": testWidgetOrigin, "Authorization": "Bearer " + session.SessionToken}
+		client, conversationID = agentClient{}, session.ConversationID
+	} else {
+		setChatAgentReady(t, f, agent)
+		conversationID = createChatConversation(t, f, owner, agent, "conversation").ID
+	}
+	doc := contract(t, "openapi.yaml")
+	send := func(t *testing.T, text, key string, want int) agentResponse {
+		t.Helper()
+		r := f.request(t, client, http.MethodPost, path, chatBody(conversationID, text), key, "", headers)
+		expectAgentStatus(t, r, want)
+		responseContract(t, doc, route, http.MethodPost, &http.Response{
+			StatusCode: r.status, Header: r.header, Body: io.NopCloser(bytes.NewReader(r.body)),
+		})
+		return r
+	}
+	for i, text := range []string{"", " \u00a0\t", strings.Repeat("ж", 4001), strings.Repeat("🙂", 4001)} {
+		r := send(t, text, fmt.Sprintf("invalid-%d", i), 400)
+		if decodeAgentResponse[dto.APIError](t, r).Code != "invalid_request" {
+			t.Fatal("expected invalid_request")
+		}
+	}
+	for _, raw := range []string{`a\u0000b`, "a\xffb"} {
+		body := strings.Replace(chatBody(conversationID, "placeholder"), "placeholder", raw, 1)
+		r := f.request(t, client, http.MethodPost, path, body, "invalid-body", "", headers)
+		expectAgentStatus(t, r, http.StatusBadRequest)
+	}
+	for _, table := range []string{"ai_requests", "messages", "quota_reservations", "quota_usage_events"} {
+		if f.count(t, table) != 0 {
+			t.Fatalf("invalid input wrote to %s", table)
+		}
+	}
+	if len(rpc.requests) != 0 {
+		t.Fatal("invalid input reached AI")
+	}
+	for i, tc := range []struct {
+		question, state, stored, public string
+		httpStatus                      int
+	}{
+		{"rejected", "failed", "rpc_invalid_argument", "internal_error", 500},
+		{"internal", "failed", "rpc_internal", "internal_error", 500},
+		{"exhausted", "failed", "rpc_resource_exhausted", "ai_unavailable", 503},
+		{"busy", "failed", "rpc_resource_exhausted", "ai_unavailable", 503},
+		{"precondition", "failed", "rpc_failed_precondition", "ai_unavailable", 503},
+		{"offline", "failed", "ai_unavailable", "ai_unavailable", 503},
+		{"cancelled", "cancelled", "ai_unavailable", "ai_unavailable", 503},
+		{chatRPCDeadlineQuestion, "failed", "deadline_exceeded", "deadline_exceeded", 504},
+	} {
+		t.Run(tc.question, func(t *testing.T) {
+			key := fmt.Sprintf("failure-%d", i)
+			for range 2 {
+				r := send(t, tc.question, key, tc.httpStatus)
+				got := decodeAgentResponse[dto.APIError](t, r)
+				if got.Code != tc.public || strings.Contains(string(r.body), "private details") || strings.Contains(string(r.body), "rpc_") {
+					t.Fatalf("unexpected public error: %s", r.body)
+				}
+			}
+			var state, message, reservation, code string
+			err := f.pool.QueryRowContext(t.Context(), `
+				SELECT r.state, m.status, q.state, r.result->>'code'
+				FROM ai_requests r JOIN messages m ON m.id=r.message_id
+				JOIN quota_reservations q ON q.ai_request_id=r.id
+				WHERE r.idempotency_key=$1`, key).Scan(&state, &message, &reservation, &code)
+			if err != nil {
+				t.Fatal(db.WrapError("read chat failure", err))
+			}
+			if state != tc.state || message != state || reservation != "released" || code != tc.stored {
+				t.Fatalf("request=%s message=%s quota=%s code=%s", state, message, reservation, code)
+			}
+		})
+		if len(rpc.requests) != 1 || (<-rpc.requests).Question != tc.question {
+			t.Fatal("expected one RPC for request and replay")
+		}
+	}
+	if f.count(t, "quota_usage_events") != 0 {
+		t.Fatal("failed generation spent quota")
+	}
+
+	valid := []string{
+		"я", strings.Repeat("я", 1999), strings.Repeat("я", 2000), strings.Repeat("я", 2001),
+		strings.Repeat("я", 3999), strings.Repeat("я", 4000), strings.Repeat("Aя🙂界", 1000),
+	}
+	for i, text := range valid {
+		key := fmt.Sprintf("valid-%d", i)
+		r := send(t, text, key, 200)
+		replay := send(t, text, key, 200)
+		if !bytes.Equal(r.body, replay.body) || len(rpc.requests) != 1 || (<-rpc.requests).Question != text {
+			t.Fatalf("%s: request text changed or replay repeated generation", key)
+		}
+	}
+	if f.count(t, "quota_usage_events") != len(valid) {
+		t.Fatal("expected one charge per successful question")
+	}
+}
+
+func publishChatWidget(t *testing.T, f *agentFixture, owner agentClient, agent string) dto.WidgetSession {
+	t.Helper()
+	account := owner.identity.AccountID
+	if _, err := f.pool.ExecContext(t.Context(), "UPDATE accounts SET company_name='Company' WHERE id=$1", account); err != nil {
+		t.Fatal(db.WrapError("prepare widget company", err))
+	}
+	if _, err := f.pool.ExecContext(t.Context(), "INSERT INTO widget_allowed_origins(account_id,agent_id,origin) VALUES($1,$2,$3)", account, agent, testWidgetOrigin); err != nil {
+		t.Fatal(db.WrapError("prepare widget origin", err))
+	}
+	if _, err := f.pool.ExecContext(t.Context(), "UPDATE agents SET knowledge_revision=1, active_knowledge_revision=1 WHERE id=$1", agent); err != nil {
+		t.Fatal(db.WrapError("prepare widget knowledge", err))
+	}
+	r := f.request(t, owner, http.MethodPost, "/api/v1/agents/"+agent+"/publish",
+		`{"knowledge_revision":1,"config_revision":1,"public_sources_enabled":false}`, "publish", "", nil)
+	expectAgentStatus(t, r, http.StatusOK)
+	id := decodeAgentResponse[models.Agent](t, r).PublicID
+	session := f.request(t, agentClient{}, http.MethodPost, widgetSessionsPath, `{"agent_public_id":"`+id+`"}`, "", "", map[string]string{"Origin": testWidgetOrigin})
+	expectAgentStatus(t, session, http.StatusCreated)
+	return decodeAgentResponse[dto.WidgetSession](t, session)
 }

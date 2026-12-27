@@ -110,10 +110,16 @@ type GeneratedAnswer struct {
 
 type GenerationFailure string
 
+func (f GenerationFailure) Error() string { return string(f) }
+
 const (
-	GenerationFailed    GenerationFailure = "ai_unavailable"
-	GenerationCancelled GenerationFailure = "cancelled"
-	GenerationTimedOut  GenerationFailure = "deadline_exceeded"
+	GenerationFailed       GenerationFailure = "ai_unavailable"
+	GenerationCancelled    GenerationFailure = "cancelled"
+	GenerationTimedOut     GenerationFailure = "deadline_exceeded"
+	GenerationRejected     GenerationFailure = "rpc_invalid_argument"
+	GenerationExhausted    GenerationFailure = "rpc_resource_exhausted"
+	GenerationPrecondition GenerationFailure = "rpc_failed_precondition"
+	GenerationInternal     GenerationFailure = "rpc_internal"
 )
 
 type GenerationOutcome struct {

@@ -132,7 +132,8 @@ func (q *Quota) settle(ctx, requestCtx context.Context, accountID, requestID str
 		case models.GenerationCancelled:
 			state = "cancelled"
 			failure = models.GenerationFailed
-		case models.GenerationTimedOut:
+		case models.GenerationTimedOut, models.GenerationRejected, models.GenerationInternal,
+			models.GenerationExhausted, models.GenerationPrecondition:
 		default:
 			failure = models.GenerationFailed
 		}
