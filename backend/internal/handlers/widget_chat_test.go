@@ -65,11 +65,6 @@ func TestPublicationAndWidgetChatSQL(t *testing.T) {
 	expectAgentStatus(t, publish(owner, "publish", strings.Replace(body, "revision\":1", "revision\":2", 1)), http.StatusConflict)
 	expectAgentStatus(t, publish(owner, "publish", body), http.StatusUnprocessableEntity)
 	set("UPDATE agents SET active_knowledge_revision=1 WHERE id=$1", agent.ID)
-	setup := publish(owner, "publish", body)
-	expectAgentStatus(t, setup, http.StatusUnprocessableEntity)
-	if !strings.Contains(string(setup.body), `"code":"validation_error"`) {
-		t.Fatalf("unexpected publication setup response: %s", setup.body)
-	}
 	set("UPDATE accounts SET company_name='Учебная компания' WHERE id=$1", agent.AccountID)
 	set("INSERT INTO widget_allowed_origins(account_id,agent_id,origin) VALUES($1,$2,$3)", agent.AccountID, agent.ID, testWidgetOrigin)
 	published := publish(owner, "publish", body)
@@ -246,4 +241,44 @@ func TestPublicationAndWidgetChatSQL(t *testing.T) {
 		t.Fatal("publication did not copy the edited draft")
 	}
 	expectAgentStatus(t, f.request(t, agentClient{}, http.MethodGet, widgetMessagesPath, "", "", "", auth(third, testWidgetOrigin)), http.StatusUnauthorized)
+}
+
+func TestPublishForCabinetWithoutWidgetSetupSQL(t *testing.T) {
+	f := newAgentFixtureWithChat(t, func(pool *sql.DB) *service.Chat {
+		return service.NewChat(pool, repository.NewChat(pool), agentCursorKey, service.ChatRuntime{
+			Generation: service.NewGeneration(repository.NewQuota(pool)), Timeout: 5 * time.Second,
+			Generate: func(_ context.Context, _, _, _, _ string, in models.ChatGenerationContext) (*models.GeneratedAnswer, error) {
+				return &models.GeneratedAnswer{Answer: "Ответ", HasAnswer: true, KnowledgeRevision: in.KnowledgeRevision}, nil
+			},
+		})
+	})
+	owner := f.login(t, "cabinet@example.org")
+	agent := createChatAgent(t, f, owner, "agent")
+	if _, err := f.pool.ExecContext(t.Context(), "UPDATE agents SET knowledge_revision=1, active_knowledge_revision=1 WHERE id=$1", agent); err != nil {
+		t.Fatal(db.WrapError("prepare ready knowledge", err))
+	}
+	path := "/api/v1/agents/" + agent
+	published := f.request(t, owner, http.MethodPost, path+"/publish", `{"knowledge_revision":1,"config_revision":1,"public_sources_enabled":true}`, "publish", "", nil)
+	expectAgentStatus(t, published, http.StatusOK)
+	snapshot := decodeAgentResponse[models.Agent](t, published)
+	if snapshot.Status != "published" || snapshot.PublishedConfigRevision != 1 {
+		t.Fatal("missing publication")
+	}
+	conversation := createChatConversation(t, f, owner, agent, "dialog")
+	answer := f.request(t, owner, http.MethodPost, path+"/test-chat/messages", chatBody(conversation.ID, "Вопрос"), "ask", "", nil)
+	expectAgentStatus(t, answer, http.StatusOK)
+	if got := decodeAgentResponse[dto.TestChatAnswer](t, answer); got.Status != "completed" || got.KnowledgeRevision != 1 {
+		t.Fatal("missing cabinet answer")
+	}
+	session := func() agentResponse {
+		return f.request(t, agentClient{}, http.MethodPost, widgetSessionsPath, `{"agent_public_id":"`+snapshot.PublicID+`"}`, "", "", map[string]string{"Origin": testWidgetOrigin})
+	}
+	expectAgentStatus(t, session(), http.StatusForbidden)
+	if _, err := f.pool.ExecContext(t.Context(), "INSERT INTO widget_allowed_origins(account_id,agent_id,origin) VALUES($1,$2,$3)", snapshot.AccountID, agent, testWidgetOrigin); err != nil {
+		t.Fatal(db.WrapError("prepare origin without company", err))
+	}
+	expectAgentStatus(t, session(), http.StatusNotFound)
+	if f.count(t, "widget_sessions") != 0 {
+		t.Fatal("unexpected public session")
+	}
 }
