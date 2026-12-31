@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"bytes"
-	"context"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
@@ -16,23 +15,13 @@ import (
 	"faqbot/backend/internal/service"
 )
 
-type PackageService interface {
-	Catalog(context.Context, service.Scope, int, string) ([]models.Package, *string, error)
-	Balance(context.Context, service.Scope) (models.QuotaBalance, error)
-	List(context.Context, service.Scope, int, string) ([]models.PackageRequest, *string, error)
-	Get(context.Context, service.Scope, string) (models.PackageRequest, error)
-	Create(context.Context, service.Scope, string, string, string) (models.PackageRequest, error)
-	Cancel(context.Context, service.Scope, string, string) (models.PackageRequest, error)
-	Decide(context.Context, service.Scope, string, string, string, models.PackageDecision) (models.PackageRequest, bool, error)
-}
-
 type PackageHandler struct {
 	sessions CabinetSessions
-	packages PackageService
+	packages *service.Packages
 	origin   string
 }
 
-func NewPackageHandler(sessions CabinetSessions, packages PackageService, origin string) *PackageHandler {
+func NewPackageHandler(sessions CabinetSessions, packages *service.Packages, origin string) *PackageHandler {
 	return &PackageHandler{sessions: sessions, packages: packages, origin: origin}
 }
 
@@ -133,8 +122,8 @@ func packageDecisionString(value json.RawMessage) string {
 }
 
 func (h *PackageHandler) page(w http.ResponseWriter, r *http.Request, scope service.Scope) {
-	limit, cursor, err := cabinetPage(r.URL.RawQuery)
-	if err != nil {
+	limit, cursor, ok := cabinetPage(r.URL.RawQuery)
+	if !ok {
 		writePackageError(w, service.ErrInvalidPackage)
 		return
 	}

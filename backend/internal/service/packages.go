@@ -90,23 +90,17 @@ const (
 	packageRequestCursor = "package-requests-v1"
 )
 
-type packageCursor struct {
-	AccountID string    `json:"account"`
-	ID        string    `json:"id"`
-	CreatedAt time.Time `json:"created_at"`
-}
-
-func (p *Packages) position(accountID, domain string, limit int, cursor string) (packageCursor, error) {
+func (p *Packages) position(accountID, domain string, limit int, cursor string) (accountCursor, error) {
 	if limit < 1 || limit > 100 || len(cursor) > 512 {
-		return packageCursor{}, ErrInvalidPackage
+		return accountCursor{}, ErrInvalidPackage
 	}
 	if cursor == "" {
-		return packageCursor{AccountID: accountID}, nil
+		return accountCursor{AccountID: accountID}, nil
 	}
-	var pos packageCursor
+	var pos accountCursor
 	if !decodeSignedCursor(p.cursorKey, domain, cursor, &pos) || pos.AccountID != accountID ||
 		!auditUUID.MatchString(pos.ID) || (domain == packageRequestCursor && pos.CreatedAt.IsZero()) {
-		return packageCursor{}, ErrInvalidPackage
+		return accountCursor{}, ErrInvalidPackage
 	}
 	return pos, nil
 }
@@ -130,10 +124,7 @@ func (p *Packages) Create(ctx context.Context, s Scope, packageID, key, requestI
 	}
 	hash := sha256.Sum256([]byte(key))
 	var out models.PackageRequest
-	err := db.WithTx(ctx, p.pool, func(ctx context.Context, tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, "SET TRANSACTION ISOLATION LEVEL READ COMMITTED"); err != nil {
-			return db.WrapError("set package request isolation", err)
-		}
+	err := db.WithReadCommitted(ctx, p.pool, func(ctx context.Context, tx *sql.Tx) error {
 		item, created, err := p.store.Create(ctx, tx, s.accountID, s.actorID, newUUID(), packageID, hash[:])
 		out = item
 		if err != nil || !created {
@@ -152,10 +143,7 @@ func (p *Packages) Cancel(ctx context.Context, s Scope, id, requestID string) (m
 		return models.PackageRequest{}, ErrPackageNotFound
 	}
 	var out models.PackageRequest
-	err := db.WithTx(ctx, p.pool, func(ctx context.Context, tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, "SET TRANSACTION ISOLATION LEVEL READ COMMITTED"); err != nil {
-			return db.WrapError("set package cancellation isolation", err)
-		}
+	err := db.WithReadCommitted(ctx, p.pool, func(ctx context.Context, tx *sql.Tx) error {
 		item, cancelledAt, err := p.store.Cancel(ctx, tx, s.accountID, s.actorID, id)
 		out = item
 		if err != nil || cancelledAt == nil {
@@ -203,10 +191,7 @@ func (p *Packages) Decide(ctx context.Context, s Scope, id, key, requestID strin
 	}
 	var out models.PackageRequest
 	var replayed bool
-	err := db.WithTx(ctx, p.pool, func(ctx context.Context, tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, "SET TRANSACTION ISOLATION LEVEL READ COMMITTED"); err != nil {
-			return db.WrapError("set package decision isolation", err)
-		}
+	err := db.WithReadCommitted(ctx, p.pool, func(ctx context.Context, tx *sql.Tx) error {
 		item, accountID, decidedAt, replay, err := p.store.Decide(ctx, tx, id, s.actorID, s.accountID, newUUID(), keyHash, in)
 		out, replayed = item, replay
 		if err != nil || replay {

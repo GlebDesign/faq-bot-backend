@@ -17,9 +17,7 @@ func NewAgents(pool *sql.DB) *Agents { return &Agents{pool: pool} }
 
 const agentColumns = `id,account_id,public_id,name,website,description,status,revision,knowledge_revision,active_knowledge_revision,config_revision,published_config_revision,public_sources_enabled,created_at`
 
-type agentScanner interface{ Scan(...any) error }
-
-func scanAgent(row agentScanner) (models.Agent, error) {
+func scanAgent(row rowScanner) (models.Agent, error) {
 	var a models.Agent
 	err := row.Scan(&a.ID, &a.AccountID, &a.PublicID, &a.Name, &a.Website, &a.Description, &a.Status, &a.Revision, &a.KnowledgeRevision, &a.ActiveKnowledgeRevision, &a.ConfigRevision, &a.PublishedConfigRevision, &a.PublicSourcesEnabled, &a.CreatedAt)
 	if errors.Is(err, sql.ErrNoRows) {

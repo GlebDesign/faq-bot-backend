@@ -1,7 +1,6 @@
 package handlers
 
 import (
-	"context"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
@@ -19,20 +18,13 @@ const (
 	platformTicketPath = "/api/v1/platform/support/tickets/{id}"
 )
 
-type SupportService interface {
-	List(context.Context, service.Scope, int, string) ([]models.SupportTicket, *string, error)
-	Get(context.Context, service.Scope, string) (models.SupportTicket, error)
-	Create(context.Context, service.Scope, string, string, models.SupportTicketCreate) (models.SupportTicket, error)
-	ChangeStatus(context.Context, service.Scope, string, string, string, string) (models.SupportTicket, error)
-}
-
 type SupportHandler struct {
 	sessions CabinetSessions
-	support  SupportService
+	support  *service.Support
 	origin   string
 }
 
-func NewSupportHandler(sessions CabinetSessions, support SupportService, origin string) *SupportHandler {
+func NewSupportHandler(sessions CabinetSessions, support *service.Support, origin string) *SupportHandler {
 	return &SupportHandler{sessions: sessions, support: support, origin: origin}
 }
 
@@ -108,8 +100,8 @@ func (h *SupportHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *SupportHandler) list(w http.ResponseWriter, r *http.Request, scope service.Scope) {
-	limit, cursor, err := cabinetPage(r.URL.RawQuery)
-	if err != nil {
+	limit, cursor, ok := cabinetPage(r.URL.RawQuery)
+	if !ok {
 		writeSupportError(w, service.ErrInvalidSupport)
 		return
 	}

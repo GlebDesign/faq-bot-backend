@@ -1,9 +1,7 @@
 package handlers
 
 import (
-	"context"
 	"crypto/rand"
-	"crypto/subtle"
 	"errors"
 	"io"
 	"net/http"
@@ -16,24 +14,13 @@ import (
 	"faqbot/backend/internal/service"
 )
 
-type CabinetSessions interface {
-	Scope(context.Context, string) (service.Scope, string, error)
-}
-type AgentService interface {
-	List(context.Context, service.Scope, int, string) ([]models.Agent, *string, error)
-	Get(context.Context, service.Scope, string) (models.Agent, error)
-	Create(context.Context, service.Scope, string, string, models.AgentInput) (models.Agent, error)
-	Update(context.Context, service.Scope, string, string, string, models.AgentInput, int64) (models.Agent, error)
-	Delete(context.Context, service.Scope, string, string, string) (models.AgentCleanup, error)
-	Publish(context.Context, service.Scope, string, string, string, models.AgentPublication) (models.Agent, error)
-}
 type AgentHandler struct {
 	sessions CabinetSessions
-	agents   AgentService
+	agents   *service.Agents
 	origin   string
 }
 
-func NewAgentHandler(sessions CabinetSessions, agents AgentService, origin string) *AgentHandler {
+func NewAgentHandler(sessions CabinetSessions, agents *service.Agents, origin string) *AgentHandler {
 	return &AgentHandler{sessions: sessions, agents: agents, origin: origin}
 }
 
@@ -62,40 +49,21 @@ func (a *AgentHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		valid = r.Method == http.MethodPost
 	}
 	if !valid {
-		w.Header().Set("Allow", allow)
-		writeError(w, 405, "method_not_allowed", "Метод не поддерживается")
+		cabinetMethodNotAllowed(w, allow)
 		return
 	}
 	mutation := r.Method != http.MethodGet
-	if (mutation && r.Header.Get("Origin") != a.origin) || (!mutation && r.Header.Get("Origin") != "" && r.Header.Get("Origin") != a.origin) || r.Header.Get("Sec-Fetch-Site") == "cross-site" {
-		a.writeError(w, service.ErrForbidden)
-		return
-	}
-	token := ""
-	if c, err := r.Cookie("faqbot_session"); err == nil {
-		token = c.Value
-	}
-	scope, csrf, err := a.sessions.Scope(r.Context(), token)
+	scope, err := sessionScope(r, a.sessions, a.origin, mutation)
 	if err != nil {
 		a.writeError(w, err)
 		return
 	}
-	if mutation && (r.Header.Get("X-CSRF-Token") == "" || subtle.ConstantTimeCompare([]byte(csrf), []byte(r.Header.Get("X-CSRF-Token"))) != 1) {
-		a.writeError(w, service.ErrForbidden)
+	if collection && !mutation {
+		a.list(w, r, scope)
 		return
 	}
 	query, err := url.ParseQuery(r.URL.RawQuery)
-	if err != nil {
-		a.writeError(w, service.ErrInvalidAgent)
-		return
-	}
-	for name, values := range query {
-		if !collection || r.Method != http.MethodGet || (name != "limit" && name != "cursor") || len(values) != 1 {
-			a.writeError(w, service.ErrInvalidAgent)
-			return
-		}
-	}
-	if mutation && (len(r.Header.Values("Idempotency-Key")) != 1 || len(r.Header.Values("Origin")) != 1 || len(r.Header.Values("X-CSRF-Token")) != 1) {
+	if err != nil || len(query) != 0 || (mutation && !singleMutationHeaders(r)) {
 		a.writeError(w, service.ErrInvalidAgent)
 		return
 	}
@@ -106,31 +74,6 @@ func (a *AgentHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch r.Method {
 	case http.MethodGet:
-		if collection {
-			limit := 20
-			if v, ok := query["limit"]; ok {
-				limit, err = strconv.Atoi(v[0])
-				if err != nil {
-					a.writeError(w, service.ErrInvalidAgent)
-					return
-				}
-			}
-			cursor := query.Get("cursor")
-			if _, ok := query["cursor"]; ok && cursor == "" {
-				a.writeError(w, service.ErrInvalidAgent)
-				return
-			}
-			items, next, err := a.agents.List(r.Context(), scope, limit, cursor)
-			if err != nil {
-				a.writeError(w, err)
-				return
-			}
-			writeJSON(w, 200, struct {
-				Items      []models.Agent `json:"items"`
-				NextCursor *string        `json:"next_cursor"`
-			}{items, next})
-			return
-		}
 		agent, err := a.agents.Get(r.Context(), scope, id)
 		if err != nil {
 			a.writeError(w, err)
@@ -152,20 +95,8 @@ func (a *AgentHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				a.writeError(w, service.ErrInvalidAgent)
 				return
 			}
-			header := r.Header.Get("If-Match")
-			if len(header) < 3 || header[0] != '"' || header[len(header)-1] != '"' || header[1] == '0' {
-				a.writeError(w, service.ErrInvalidAgent)
-				return
-			}
-			value := header[1 : len(header)-1]
-			for _, c := range value {
-				if c < '0' || c > '9' {
-					a.writeError(w, service.ErrInvalidAgent)
-					return
-				}
-			}
-			revision, parseErr := strconv.ParseInt(value, 10, 64)
-			if parseErr != nil || revision < 1 {
+			revision, ok := parseRevision(r.Header.Get("If-Match"))
+			if !ok {
 				a.writeError(w, service.ErrInvalidAgent)
 				return
 			}
@@ -191,6 +122,24 @@ func (a *AgentHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 202, job)
 	}
 }
+
+func (a *AgentHandler) list(w http.ResponseWriter, r *http.Request, scope service.Scope) {
+	limit, cursor, ok := cabinetPage(r.URL.RawQuery)
+	if !ok {
+		a.writeError(w, service.ErrInvalidAgent)
+		return
+	}
+	items, next, err := a.agents.List(r.Context(), scope, limit, cursor)
+	if err != nil {
+		a.writeError(w, err)
+		return
+	}
+	writeJSON(w, 200, struct {
+		Items      []models.Agent `json:"items"`
+		NextCursor *string        `json:"next_cursor"`
+	}{items, next})
+}
+
 func (a *AgentHandler) publish(w http.ResponseWriter, r *http.Request, scope service.Scope, id, requestID string) {
 	fields := readJSONObject(w, r, 4096)
 	var in dto.PublishRequest
@@ -224,43 +173,26 @@ func (a *AgentHandler) writeAgent(w http.ResponseWriter, status int, agent model
 	w.Header().Set("ETag", `"`+strconv.FormatInt(agent.Revision, 10)+`"`)
 	writeJSON(w, status, agent)
 }
+
 func (a *AgentHandler) writeError(w http.ResponseWriter, err error) {
-	status := 500
-	code := "internal_error"
-	message := "Внутренняя ошибка"
 	switch {
 	case errors.Is(err, service.ErrUnauthorized):
-		status = 401
-		code = "unauthorized"
-		message = "Вход не выполнен"
+		writeError(w, 401, "unauthorized", "Вход не выполнен")
 	case errors.Is(err, service.ErrForbidden):
-		status = 403
-		code = "forbidden"
-		message = "Запрос запрещён"
+		writeError(w, 403, "forbidden", "Запрос запрещён")
 	case errors.Is(err, service.ErrInvalidAgent):
-		status = 400
-		code = "invalid_request"
-		message = "Некорректный запрос"
+		writeError(w, 400, "invalid_request", "Некорректный запрос")
 	case errors.Is(err, service.ErrAgentNotFound):
-		status = 404
-		code = "not_found"
-		message = "Ресурс не найден"
+		writeError(w, 404, "not_found", "Ресурс не найден")
 	case errors.Is(err, service.ErrPublicationConflict):
-		status = 409
-		code = "revision_conflict"
-		message = "Версия базы знаний или настроек виджета изменилась"
+		writeError(w, 409, "revision_conflict", "Версия базы знаний или настроек виджета изменилась")
 	case errors.Is(err, service.ErrKnowledgeNotReady):
-		status = 422
-		code = "knowledge_not_ready"
-		message = "Нет готовой базы знаний"
+		writeError(w, 422, "knowledge_not_ready", "Нет готовой базы знаний")
 	case errors.Is(err, service.ErrRevisionConflict):
-		status = 412
-		code = "revision_conflict"
-		message = "Версия ресурса изменилась"
+		writeError(w, 412, "revision_conflict", "Версия ресурса изменилась")
 	case errors.Is(err, service.ErrIdempotencyConflict):
-		status = 409
-		code = "idempotency_conflict"
-		message = "Ключ операции уже использован"
+		writeError(w, 409, "idempotency_conflict", "Ключ операции уже использован")
+	default:
+		writeError(w, 500, "internal_error", "Внутренняя ошибка")
 	}
-	writeError(w, status, code, message)
 }

@@ -55,3 +55,12 @@ func WithTx(ctx context.Context, pool *sql.DB, fn func(context.Context, *sql.Tx)
 	}
 	return nil
 }
+
+func WithReadCommitted(ctx context.Context, pool *sql.DB, fn func(context.Context, *sql.Tx) error) error {
+	return WithTx(ctx, pool, func(ctx context.Context, tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "SET TRANSACTION ISOLATION LEVEL READ COMMITTED"); err != nil {
+			return WrapError("set transaction isolation", err)
+		}
+		return fn(ctx, tx)
+	})
+}

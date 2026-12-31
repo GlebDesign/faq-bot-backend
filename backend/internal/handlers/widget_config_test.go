@@ -12,6 +12,7 @@ import (
 	"sync"
 	"testing"
 
+	"faqbot/backend/internal/db"
 	"faqbot/backend/internal/models"
 	"faqbot/backend/internal/repository"
 	"faqbot/backend/internal/service"
@@ -24,6 +25,11 @@ func TestDecodeWidgetConfigRejectsDuplicateUnknownAndNullFields(t *testing.T) {
 	}
 	valid := string(raw)
 	cases := []string{
+		strings.Replace(valid, `"name":`, `"Name":`, 1),
+		strings.Replace(valid, `"avatar_asset_id":null`, `"extra":null`, 1),
+		strings.Replace(valid, `"Помощник"`, `"\ud800"`, 1),
+		valid + "{}",
+		valid + strings.Repeat(" ", 16384),
 		strings.TrimSuffix(valid, "}") + `,"name":"Дубликат"}`,
 		strings.TrimSuffix(valid, "}") + `,"html":"<b>"}`,
 		strings.TrimSuffix(valid, "}") + `,"custom_css":"body{}"}`,
@@ -47,12 +53,12 @@ func TestDecodeWidgetConfigRejectsDuplicateUnknownAndNullFields(t *testing.T) {
 
 func TestParseWidgetConfigRevisionMatchesIfMatchContract(t *testing.T) {
 	for _, value := range []string{`"1"`, `"23"`} {
-		if revision, err := parseRevision(value); err != nil || revision < 1 {
-			t.Fatalf("parseRevision(%q) = %d, %v", value, revision, err)
+		if revision, ok := parseRevision(value); !ok || revision < 1 {
+			t.Fatalf("parseRevision(%q) = %d, %v", value, revision, ok)
 		}
 	}
 	for _, value := range []string{`"0"`, `"01"`, `1`, `"+1"`, `" 1"`, `"1234567890123456789012345678"`} {
-		if _, err := parseRevision(value); err == nil {
+		if _, ok := parseRevision(value); ok {
 			t.Fatalf("parseRevision(%q) accepted invalid revision", value)
 		}
 	}
@@ -75,7 +81,9 @@ func TestWidgetConfigHTTPRevisionReplayAndIsolationSQL(t *testing.T) {
 		t.Fatal("unexpected initial settings")
 	}
 	config := service.DefaultWidgetConfig()
-	config.Name = "Чат компании"
+	config.Name = "Чат <компании> & Co"
+	avatar := "avatar_1"
+	config.AvatarAssetID = &avatar
 	body, err := json.Marshal(config)
 	if err != nil {
 		t.Fatal(err)
@@ -86,11 +94,22 @@ func TestWidgetConfigHTTPRevisionReplayAndIsolationSQL(t *testing.T) {
 	if updated.ConfigRevision != 2 || updated.PublishedConfigRevision != 0 || updated.Draft.Name != config.Name {
 		t.Fatal("draft patch did not update only draft")
 	}
-	keyHash := sha256.Sum256([]byte("widget-update"))
-	var operationID string
-	if err := f.pool.QueryRow(`SELECT id FROM agent_operations WHERE account_id=$1 AND actor_id=$2 AND operation='widget_settings' AND resource=$3 AND key_hash=$4`, owner.identity.AccountID, owner.identity.UserID, agent.ID, keyHash[:]).Scan(&operationID); err != nil {
-		t.Fatal(err)
+	checkOperation := func(key, wantHash string) string {
+		t.Helper()
+		keyHash := sha256.Sum256([]byte(key))
+		var operationID, payloadHash string
+		err := f.pool.QueryRow(`SELECT id, encode(payload_hash, 'hex') FROM agent_operations
+			WHERE account_id=$1 AND actor_id=$2 AND operation='widget_settings' AND resource=$3 AND key_hash=$4`,
+			owner.identity.AccountID, owner.identity.UserID, agent.ID, keyHash[:]).Scan(&operationID, &payloadHash)
+		if err != nil {
+			t.Fatal(db.WrapError("read widget operation hash", err))
+		}
+		if payloadHash != wantHash {
+			t.Fatal("widget settings no longer match previously stored idempotency hashes")
+		}
+		return operationID
 	}
+	operationID := checkOperation("widget-update", "5911c01528f03d7a49fdf6c6ad8ed83819bf2f1dc098fe4ae088bef5b6bdedcc")
 	auditKey := sha256.Sum256([]byte(strings.Join([]string{operationID, "widget.settings_updated", "tenant", owner.identity.AccountID}, "\x00")))
 	var auditCount int
 	if err := f.pool.QueryRow(`SELECT count(*) FROM audit_events WHERE event_key=$1`, hex.EncodeToString(auditKey[:])).Scan(&auditCount); err != nil {
@@ -166,6 +185,7 @@ func TestWidgetConfigHTTPRevisionReplayAndIsolationSQL(t *testing.T) {
 	}
 	reset := f.request(t, owner, "POST", path+"/reset", "", "widget-reset", `"3"`, nil)
 	expectAgentStatus(t, reset, 200)
+	checkOperation("widget-reset", "4171d2c390677d9efc4f6ac38911e03adb329e6879ec647957f345812fd3145d")
 	resetSettings := decodeAgentResponse[models.WidgetSettings](t, reset)
 	if resetSettings.ConfigRevision != 4 || resetSettings.Draft != service.DefaultWidgetConfig() || resetSettings.PublishedConfigRevision != 0 {
 		t.Fatal("reset changed unexpected settings")
@@ -252,5 +272,12 @@ func TestWidgetConfigAuditFailureRollsBackSQL(t *testing.T) {
 	}
 	if operations != 0 {
 		t.Fatal("audit failure committed idempotency record")
+	}
+}
+
+func TestUnknownWidgetFieldStopsBeforeValue(t *testing.T) {
+	dec := json.NewDecoder(strings.NewReader(`{"extra":"` + strings.Repeat("x", 16000) + `"}`))
+	if decodeJSONObject(dec, "name") != nil || dec.InputOffset() > int64(len(`{"extra"`)) {
+		t.Fatal("unknown field value was decoded")
 	}
 }

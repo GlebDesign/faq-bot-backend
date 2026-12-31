@@ -2,33 +2,24 @@ package handlers
 
 import (
 	"bytes"
-	"context"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"io"
-	"mime"
 	"net/http"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"faqbot/backend/internal/models"
 	"faqbot/backend/internal/service"
 )
 
-type WidgetConfigService interface {
-	Get(context.Context, service.Scope, string) (models.WidgetSettings, error)
-	Mutate(context.Context, service.Scope, string, string, string, int64, models.WidgetConfig) (models.WidgetSettings, error)
-}
-
 type WidgetConfigHandler struct {
 	sessions CabinetSessions
-	configs  WidgetConfigService
+	configs  *service.WidgetConfigs
 	origin   string
 }
 
-func NewWidgetConfigHandler(sessions CabinetSessions, configs WidgetConfigService, origin string) *WidgetConfigHandler {
+func NewWidgetConfigHandler(sessions CabinetSessions, configs *service.WidgetConfigs, origin string) *WidgetConfigHandler {
 	return &WidgetConfigHandler{sessions: sessions, configs: configs, origin: origin}
 }
 
@@ -46,26 +37,13 @@ func (h *WidgetConfigHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		allowed = "POST"
 	}
 	if (!reset && r.Method != http.MethodGet && r.Method != http.MethodPatch) || (reset && r.Method != http.MethodPost) {
-		w.Header().Set("Allow", allowed)
-		writeError(w, 405, "method_not_allowed", "Метод не поддерживается")
+		cabinetMethodNotAllowed(w, allowed)
 		return
 	}
 	mutation := r.Method != http.MethodGet
-	if (mutation && r.Header.Get("Origin") != h.origin) || (!mutation && r.Header.Get("Origin") != "" && r.Header.Get("Origin") != h.origin) || r.Header.Get("Sec-Fetch-Site") == "cross-site" {
-		h.writeError(w, service.ErrForbidden)
-		return
-	}
-	token := ""
-	if c, err := r.Cookie("faqbot_session"); err == nil {
-		token = c.Value
-	}
-	scope, csrf, err := h.sessions.Scope(r.Context(), token)
+	scope, err := sessionScope(r, h.sessions, h.origin, mutation)
 	if err != nil {
 		h.writeError(w, err)
-		return
-	}
-	if mutation && (r.Header.Get("X-CSRF-Token") == "" || subtle.ConstantTimeCompare([]byte(csrf), []byte(r.Header.Get("X-CSRF-Token"))) != 1) {
-		h.writeError(w, service.ErrForbidden)
 		return
 	}
 	if r.URL.RawQuery != "" {
@@ -81,12 +59,12 @@ func (h *WidgetConfigHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		h.writeSettings(w, out)
 		return
 	}
-	if len(r.Header.Values("Idempotency-Key")) != 1 || len(r.Header.Values("If-Match")) != 1 || len(r.Header.Values("Origin")) != 1 || len(r.Header.Values("X-CSRF-Token")) != 1 {
+	if !singleMutationHeaders(r) || len(r.Header.Values("If-Match")) != 1 {
 		h.writeError(w, service.ErrInvalidWidgetConfig)
 		return
 	}
-	revision, err := parseRevision(r.Header.Get("If-Match"))
-	if err != nil {
+	revision, ok := parseRevision(r.Header.Get("If-Match"))
+	if !ok {
 		h.writeError(w, service.ErrInvalidWidgetConfig)
 		return
 	}
@@ -115,69 +93,26 @@ func (h *WidgetConfigHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 
 func decodeWidgetConfig(w http.ResponseWriter, r *http.Request) (models.WidgetConfig, error) {
 	var out models.WidgetConfig
-	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || media != "application/json" {
+	raw := readJSONBody(w, r, 16384)
+	required := []string{
+		"schema_version", "name", "avatar_asset_id", "greeting",
+		"primary_color", "background_color", "message_color", "text_color",
+		"font_family", "font_size", "radius", "button_shape", "position",
+		"offset_x", "offset_y", "icon_id", "placeholder", "button_label",
+	}
+	fields := decodeJSONObject(json.NewDecoder(bytes.NewReader(raw)), required...)
+	if len(fields) != len(required) {
 		return out, service.ErrInvalidWidgetConfig
 	}
-	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 16384))
-	if err != nil || !utf8.Valid(raw) || !validJSONSurrogates(raw) {
-		return out, service.ErrInvalidWidgetConfig
-	}
-	fields := map[string]json.RawMessage{}
-	dec := json.NewDecoder(strings.NewReader(string(raw)))
-	token, err := dec.Token()
-	if err != nil || token != json.Delim('{') {
-		return out, service.ErrInvalidWidgetConfig
-	}
-	allowed := map[string]bool{"schema_version": true, "name": true, "avatar_asset_id": true, "greeting": true, "primary_color": true, "background_color": true, "message_color": true, "text_color": true, "font_family": true, "font_size": true, "radius": true, "button_shape": true, "position": true, "offset_x": true, "offset_y": true, "icon_id": true, "placeholder": true, "button_label": true}
-	for dec.More() {
-		t, err := dec.Token()
-		if err != nil {
+	for key, value := range fields {
+		if key != "avatar_asset_id" && string(value) == "null" {
 			return out, service.ErrInvalidWidgetConfig
 		}
-		key, ok := t.(string)
-		if !ok || !allowed[key] {
-			return out, service.ErrInvalidWidgetConfig
-		}
-		if _, ok := fields[key]; ok {
-			return out, service.ErrInvalidWidgetConfig
-		}
-		var value json.RawMessage
-		if err := dec.Decode(&value); err != nil {
-			return out, service.ErrInvalidWidgetConfig
-		}
-		if key != "avatar_asset_id" && bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
-			return out, service.ErrInvalidWidgetConfig
-		}
-		fields[key] = value
-	}
-	if _, err := dec.Token(); err != nil || len(fields) != len(allowed) {
-		return out, service.ErrInvalidWidgetConfig
-	}
-	if err := dec.Decode(new(any)); !errors.Is(err, io.EOF) {
-		return out, service.ErrInvalidWidgetConfig
 	}
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return out, service.ErrInvalidWidgetConfig
 	}
 	return out, nil
-}
-
-func parseRevision(value string) (int64, error) {
-	if len(value) < 3 || len(value) > 30 || value[0] != '"' || value[len(value)-1] != '"' || value[1] == '0' {
-		return 0, service.ErrInvalidWidgetConfig
-	}
-	digits := value[1 : len(value)-1]
-	for _, digit := range digits {
-		if digit < '0' || digit > '9' {
-			return 0, service.ErrInvalidWidgetConfig
-		}
-	}
-	n, err := strconv.ParseInt(digits, 10, 64)
-	if err != nil || n < 1 {
-		return 0, service.ErrInvalidWidgetConfig
-	}
-	return n, nil
 }
 
 func (h *WidgetConfigHandler) writeSettings(w http.ResponseWriter, out models.WidgetSettings) {

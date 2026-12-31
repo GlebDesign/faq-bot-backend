@@ -118,8 +118,8 @@ func (h *VisitorContactHandler) create(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *VisitorContactHandler) list(w http.ResponseWriter, r *http.Request, scope service.Scope) {
-	limit, cursor, err := cabinetPage(r.URL.RawQuery)
-	if err != nil {
+	limit, cursor, ok := cabinetPage(r.URL.RawQuery)
+	if !ok {
 		writeVisitorContactError(w, service.ErrInvalidVisitorContact)
 		return
 	}

@@ -45,12 +45,7 @@ func (c *Consumer) Run(ctx context.Context) {
 		if !pause(ctx, delay) {
 			return
 		}
-		if delay < 30*time.Second {
-			delay *= 2
-			if delay > 30*time.Second {
-				delay = 30 * time.Second
-			}
-		}
+		delay = min(delay*2, 30*time.Second)
 	}
 }
 

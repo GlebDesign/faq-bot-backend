@@ -80,9 +80,7 @@ func (q *Quota) settle(ctx, requestCtx context.Context, accountID, requestID str
 		failure := outcome.Failure
 		generated := outcome.Answer
 		var verified []models.CabinetSource
-		if expired {
-			failure = models.GenerationTimedOut
-		} else if errors.Is(requestCtx.Err(), context.DeadlineExceeded) {
+		if expired || errors.Is(requestCtx.Err(), context.DeadlineExceeded) {
 			failure = models.GenerationTimedOut
 		} else if requestCtx.Err() != nil {
 			failure = models.GenerationCancelled

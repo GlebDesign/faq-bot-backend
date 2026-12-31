@@ -76,6 +76,7 @@ func DecodeResult(body []byte, eventType, routingKey string) (Message, error) {
 		if len(fields[key]) == 0 || string(fields[key]) == "null" {
 			return msg, ErrInvalidResult
 		}
+		delete(fields, key)
 	}
 	for _, id := range []string{msg.JobID, msg.OperationID, msg.AccountID, msg.AgentID} {
 		if !resultUUID.MatchString(id) {
@@ -145,12 +146,8 @@ func DecodeResult(body []byte, eventType, routingKey string) (Message, error) {
 		}
 	}
 	for field, value := range fields {
-		switch field {
-		case "schema_version", "event_type", "job_id", "operation_id", "account_id", "agent_id", "request_id", "trace_id", "attempt", "knowledge_revision", "status":
-		default:
-			if !allowed[field] || string(value) == "null" {
-				return msg, ErrInvalidResult
-			}
+		if !allowed[field] || string(value) == "null" {
+			return msg, ErrInvalidResult
 		}
 	}
 	msg.JobID = strings.ToLower(msg.JobID)

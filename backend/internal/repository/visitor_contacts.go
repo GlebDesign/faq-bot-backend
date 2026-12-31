@@ -20,7 +20,7 @@ const visitorContactFields = `
 	id, agent_id, conversation_id, message_id, consent_version, status, created_at,
 	COALESCE(CASE WHEN contact_expires_at > statement_timestamp() THEN contact END, '')`
 
-func scanVisitorContact(row interface{ Scan(...any) error }) (models.VisitorContact, error) {
+func scanVisitorContact(row rowScanner) (models.VisitorContact, error) {
 	var item models.VisitorContact
 	err := row.Scan(&item.ID, &item.AgentID, &item.ConversationID, &item.MessageID,
 		&item.ConsentVersion, &item.Status, &item.CreatedAt, &item.Contact)
@@ -28,14 +28,10 @@ func scanVisitorContact(row interface{ Scan(...any) error }) (models.VisitorCont
 }
 
 func (r *VisitorContacts) List(ctx context.Context, account string, limit int, id string, createdAt time.Time) ([]models.VisitorContact, error) {
-	var after any
-	if id != "" {
-		after = id
-	}
 	rows, err := r.pool.QueryContext(ctx, `SELECT `+visitorContactFields+`
 		FROM visitor_contact_requests WHERE account_id=$1
 		AND ($2::uuid IS NULL OR (created_at,id) < ($3,$2))
-		ORDER BY created_at DESC, id DESC LIMIT $4`, account, after, createdAt, limit)
+		ORDER BY created_at DESC, id DESC LIMIT $4`, account, nullableString(id), createdAt, limit)
 	if err != nil {
 		return nil, db.WrapError("list visitor contact requests", err)
 	}

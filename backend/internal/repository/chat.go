@@ -143,7 +143,7 @@ func lockChatWrite(ctx context.Context, tx *sql.Tx, accountID, memberID, agentID
 	}
 	var allowed bool
 	err = tx.QueryRowContext(ctx, `SELECT lock_chat_write($1,$2,$3,$4)`,
-		accountID, memberID, agentID, nullableChat(conversationID)).Scan(&allowed)
+		accountID, memberID, agentID, nullableString(conversationID)).Scan(&allowed)
 	if err != nil {
 		return false, db.WrapError("lock chat membership and conversation", err)
 	}

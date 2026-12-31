@@ -28,10 +28,7 @@ func (r *AIRequests) CreateOrRead(ctx context.Context, in models.AIRequestInput)
 		return models.AIRequest{}, err
 	}
 	var out models.AIRequest
-	err = db.WithTx(ctx, r.pool, func(ctx context.Context, tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, "SET TRANSACTION ISOLATION LEVEL READ COMMITTED"); err != nil {
-			return db.WrapError("set AI request isolation", err)
-		}
+	err = db.WithReadCommitted(ctx, r.pool, func(ctx context.Context, tx *sql.Tx) error {
 		var err error
 		out, err = createOrReadAIRequest(ctx, tx, in, hash, false)
 		return err
@@ -61,7 +58,7 @@ func createOrReadAIRequest(ctx context.Context, tx *sql.Tx, in models.AIRequestI
   (id,account_id,agent_id,visitor_id,member_id,operation,idempotency_key,conversation_id,message_id,payload_hash)
   VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
   ON CONFLICT ON CONSTRAINT ai_requests_scope_key DO NOTHING`
-	args := []any{in.ID, in.AccountID, in.AgentID, nullableChat(in.VisitorID), nullableChat(in.MemberID), in.Operation, in.IdempotencyKey, in.ConversationID, in.MessageID, hash[:]}
+	args := []any{in.ID, in.AccountID, in.AgentID, nullableString(in.VisitorID), nullableString(in.MemberID), in.Operation, in.IdempotencyKey, in.ConversationID, in.MessageID, hash[:]}
 	if createMessage {
 		query = `WITH request AS (` + query + ` RETURNING account_id,agent_id,conversation_id,message_id)
    INSERT INTO messages (id,account_id,agent_id,conversation_id,question,created_at)
@@ -80,7 +77,7 @@ func readAIRequest(ctx context.Context, tx *sql.Tx, in models.AIRequestInput, ha
 	err := tx.QueryRowContext(ctx, `SELECT id,message_id,state,result,payload_hash FROM ai_requests
    WHERE account_id=$1 AND agent_id=$2 AND visitor_id IS NOT DISTINCT FROM $3::text
    AND member_id IS NOT DISTINCT FROM $4::uuid AND operation=$5 AND idempotency_key=$6`,
-		in.AccountID, in.AgentID, nullableChat(in.VisitorID), nullableChat(in.MemberID), in.Operation, in.IdempotencyKey).Scan(&out.ID, &out.MessageID, &out.State, &result, &stored)
+		in.AccountID, in.AgentID, nullableString(in.VisitorID), nullableString(in.MemberID), in.Operation, in.IdempotencyKey).Scan(&out.ID, &out.MessageID, &out.State, &result, &stored)
 	if err != nil {
 		return models.AIRequest{}, db.WrapError("read AI request", err)
 	}
@@ -89,11 +86,4 @@ func readAIRequest(ctx context.Context, tx *sql.Tx, in models.AIRequestInput, ha
 	}
 	out.Result = result
 	return out, nil
-}
-
-func nullableChat(value string) any {
-	if value == "" {
-		return nil
-	}
-	return value
 }

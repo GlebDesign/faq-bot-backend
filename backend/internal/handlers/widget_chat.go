@@ -38,9 +38,9 @@ func (h *WidgetChatHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.post(w, r, session)
 		return
 	}
-	limit, cursor, err := cabinetPage(r.URL.RawQuery)
-	if err != nil {
-		writeChatError(w, err)
+	limit, cursor, ok := cabinetPage(r.URL.RawQuery)
+	if !ok {
+		writeChatError(w, service.ErrInvalidChat)
 		return
 	}
 	items, next, err := h.chat.ListWidgetMessages(r.Context(), session, limit, cursor)
@@ -70,24 +70,7 @@ func (h *WidgetChatHandler) post(w http.ResponseWriter, r *http.Request, session
 		writeChatError(w, err)
 		return
 	}
-	switch op.State {
-	case "accepted", "generating":
-		w.Header().Set("Retry-After", "1")
-		writeJSON(w, http.StatusAccepted, dto.ChatOperation{
-			OperationID: op.ID, MessageID: op.MessageID, ConversationID: session.ConversationID, Status: op.State,
-		})
-	case "completed", "no_answer":
-		answer, ok := replayWidgetAnswer(op, session.ConversationID)
-		if !ok {
-			writeChatError(w, errInvalidChatResult)
-			return
-		}
-		writeJSON(w, http.StatusOK, answer)
-	case "failed", "cancelled":
-		writeChatFailure(w, op)
-	default:
-		writeChatError(w, errInvalidChatResult)
-	}
+	writeChatOperation(w, op, session.ConversationID, replayWidgetAnswer)
 }
 
 func replayWidgetAnswer(op models.AIRequest, conversationID string) (dto.ChatAnswer, bool) {

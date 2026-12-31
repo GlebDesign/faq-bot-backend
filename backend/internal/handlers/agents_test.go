@@ -827,3 +827,47 @@ func TestAgentPublishedCRUDStateSQL(t *testing.T) {
 		t.Fatal("published agent not tombstoned")
 	}
 }
+
+type cabinetSessionStub struct{}
+
+func (cabinetSessionStub) Scope(_ context.Context, token string) (service.Scope, string, error) {
+	if token != "test-session" {
+		return service.Scope{}, "", service.ErrUnauthorized
+	}
+	return service.Scope{}, "test-csrf", nil
+}
+
+func TestCabinetDuplicateMutationHeaders(t *testing.T) {
+	sessions := cabinetSessionStub{}
+	handler := NewHandler(&Health{}, NewAgentHandler(sessions, nil, agentOrigin),
+		NewWidgetConfigHandler(sessions, nil, agentOrigin), NewChatHandler(sessions, nil, agentOrigin))
+	id := "00000000-0000-4000-8000-000000000001"
+	for _, tc := range []struct {
+		path string
+		want int
+	}{
+		{"/api/v1/agents", 400},
+		{"/api/v1/agents/" + id + "/widget-settings/reset", 400},
+		{"/api/v1/agents/" + id + "/conversations", 403},
+	} {
+		for _, header := range []string{"Origin", "X-CSRF-Token"} {
+			var body io.Reader
+			if tc.path == "/api/v1/agents" {
+				body = strings.NewReader(agentBody)
+			}
+			req := httptest.NewRequest("POST", tc.path, body)
+			req.AddCookie(&http.Cookie{Name: "faqbot_session", Value: "test-session"})
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Origin", agentOrigin)
+			req.Header.Set("X-CSRF-Token", "test-csrf")
+			req.Header.Set("Idempotency-Key", "duplicate-headers")
+			req.Header.Set("If-Match", `"1"`)
+			req.Header.Add(header, "another")
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			if rec.Code != tc.want {
+				t.Errorf("%s duplicate %s: got %d, want %d", tc.path, header, rec.Code, tc.want)
+			}
+		}
+	}
+}

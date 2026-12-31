@@ -111,3 +111,40 @@ func TestOpenPreservesCancellation(t *testing.T) {
 		t.Fatal("credentials exposed")
 	}
 }
+
+func TestReadCommittedOverridesSessionDefault(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("set TEST_DATABASE_URL for PostgreSQL integration")
+	}
+	ctx := t.Context()
+	pool, err := Open(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := pool.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	pool.SetMaxOpenConns(1)
+	if _, err := pool.ExecContext(ctx, "SET default_transaction_isolation = 'repeatable read'"); err != nil {
+		t.Fatal(WrapError("set session isolation", err))
+	}
+	var isolation string
+	readIsolation := func(ctx context.Context, tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, "SHOW transaction_isolation").Scan(&isolation)
+	}
+	if err := WithReadCommitted(ctx, pool, readIsolation); err != nil {
+		t.Fatal(err)
+	}
+	if isolation != "read committed" {
+		t.Fatalf("isolation = %q, want read committed", isolation)
+	}
+	if err := WithTx(ctx, pool, readIsolation); err != nil {
+		t.Fatal(err)
+	}
+	if isolation != "repeatable read" {
+		t.Fatalf("next transaction isolation = %q, want repeatable read", isolation)
+	}
+}

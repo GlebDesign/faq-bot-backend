@@ -21,9 +21,9 @@ func (a *Audit) InsertAudit(ctx context.Context, tx *sql.Tx, event models.AuditR
 		return service.ErrInvalidAudit
 	}
 	args := []any{
-		event.ID, event.EventKey, event.SchemaVersion, event.Scope, nullableAudit(event.AccountID),
-		event.Actor.Type, nullableAudit(event.Actor.ID), event.Action, event.EntityType, nullableAudit(event.EntityID),
-		event.Outcome, event.OccurredAt, event.RecordedAt, nullableAudit(event.RequestID), nullableAudit(event.TraceID), event.SourceService, string(event.Metadata),
+		event.ID, event.EventKey, event.SchemaVersion, event.Scope, nullableString(event.AccountID),
+		event.Actor.Type, nullableString(event.Actor.ID), event.Action, event.EntityType, nullableString(event.EntityID),
+		event.Outcome, event.OccurredAt, event.RecordedAt, nullableString(event.RequestID), nullableString(event.TraceID), event.SourceService, string(event.Metadata),
 	}
 	result, err := tx.ExecContext(ctx, `INSERT INTO audit_events
 		(id,event_key,schema_version,scope,account_id,actor_type,actor_id,action,entity_type,entity_id,
@@ -48,9 +48,9 @@ func (a *Audit) InsertAudit(ctx context.Context, tx *sql.Tx, event models.AuditR
 		AND request_id IS NOT DISTINCT FROM $11::text AND trace_id IS NOT DISTINCT FROM $12::text
 		AND source_service=$13 AND metadata=$14::jsonb
 		FROM audit_events WHERE event_key=$1`,
-		event.EventKey, event.SchemaVersion, event.Scope, nullableAudit(event.AccountID), event.Actor.Type,
-		nullableAudit(event.Actor.ID), event.Action, event.EntityType, nullableAudit(event.EntityID), event.Outcome,
-		nullableAudit(event.RequestID), nullableAudit(event.TraceID), event.SourceService, string(event.Metadata)).Scan(&matches)
+		event.EventKey, event.SchemaVersion, event.Scope, nullableString(event.AccountID), event.Actor.Type,
+		nullableString(event.Actor.ID), event.Action, event.EntityType, nullableString(event.EntityID), event.Outcome,
+		nullableString(event.RequestID), nullableString(event.TraceID), event.SourceService, string(event.Metadata)).Scan(&matches)
 	if err != nil {
 		return db.WrapError("compare repeated audit event", err)
 	}
@@ -58,13 +58,6 @@ func (a *Audit) InsertAudit(ctx context.Context, tx *sql.Tx, event models.AuditR
 		return service.ErrAuditConflict
 	}
 	return nil
-}
-
-func nullableAudit(value string) any {
-	if value == "" {
-		return nil
-	}
-	return value
 }
 
 type AuditReader struct {
@@ -139,7 +132,7 @@ func (a *AuditReader) Get(ctx context.Context, accountID, id string) (models.Aud
 	return entry, nil
 }
 
-func scanAuditEntry(row interface{ Scan(...any) error }) (models.AuditEntry, error) {
+func scanAuditEntry(row rowScanner) (models.AuditEntry, error) {
 	var entry models.AuditEntry
 	err := row.Scan(&entry.ID, &entry.AccountID, &entry.ActorID, &entry.Action, &entry.ResourceType,
 		&entry.ResourceID, &entry.RequestID, &entry.RecordedAt)

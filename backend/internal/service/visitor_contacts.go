@@ -45,22 +45,12 @@ func NewVisitorContacts(pool *sql.DB, store VisitorContactStore, audit AuditWrit
 
 const visitorContactCursorDomain = "visitor-contact-requests-v1"
 
-type visitorContactCursor struct {
-	AccountID string    `json:"account"`
-	ID        string    `json:"id"`
-	CreatedAt time.Time `json:"created_at"`
-}
-
 func (s *VisitorContacts) List(ctx context.Context, scope Scope, limit int, cursor string) ([]models.VisitorContact, *string, error) {
 	if err := scope.authorizeMember(); err != nil {
 		return nil, nil, err
 	}
-	if limit < 1 || limit > 100 || len(cursor) > 512 || strings.ContainsAny(cursor, "\r\n") {
-		return nil, nil, ErrInvalidVisitorContact
-	}
-	pos := visitorContactCursor{AccountID: scope.accountID}
-	if cursor != "" && (!decodeSignedCursor(s.signingKey, visitorContactCursorDomain, cursor, &pos) ||
-		pos.AccountID != scope.accountID || !auditUUID.MatchString(pos.ID) || pos.CreatedAt.IsZero()) {
+	pos, ok := decodeAccountCursor(s.signingKey, visitorContactCursorDomain, scope.accountID, limit, cursor)
+	if !ok {
 		return nil, nil, ErrInvalidVisitorContact
 	}
 	items, err := s.store.List(ctx, scope.accountID, limit+1, pos.ID, pos.CreatedAt)
@@ -110,10 +100,7 @@ func (s *VisitorContacts) Create(ctx context.Context, session models.VerifiedWid
 	_, _ = mac.Write(payload)
 	keyHash := sha256.Sum256([]byte(key))
 	var id string
-	err = db.WithTx(ctx, s.pool, func(ctx context.Context, tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, "SET TRANSACTION ISOLATION LEVEL READ COMMITTED"); err != nil {
-			return db.WrapError("set visitor contact transaction isolation", err)
-		}
+	err = db.WithReadCommitted(ctx, s.pool, func(ctx context.Context, tx *sql.Tx) error {
 		id, err = s.store.Create(ctx, tx, session, newUUID(), keyHash[:], mac.Sum(nil), in)
 		return err
 	})
@@ -139,10 +126,7 @@ func (s *VisitorContacts) ChangeStatus(ctx context.Context, scope Scope, id, key
 		keyHash = hash[:]
 	}
 	var out models.VisitorContact
-	err := db.WithTx(ctx, s.pool, func(ctx context.Context, tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, "SET TRANSACTION ISOLATION LEVEL READ COMMITTED"); err != nil {
-			return db.WrapError("set visitor contact transaction isolation", err)
-		}
+	err := db.WithReadCommitted(ctx, s.pool, func(ctx context.Context, tx *sql.Tx) error {
 		result, err := s.store.ChangeStatus(ctx, tx, scope.accountID, scope.actorID, id, keyHash, status)
 		out = result.Request
 		if err != nil || result.OldStatus == "" {

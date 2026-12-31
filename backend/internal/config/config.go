@@ -156,9 +156,10 @@ func Load() (Config, error) {
 	if c.TrialDays > 36500 {
 		return Config{}, errors.New("TRIAL_DAYS must be at most 36500")
 	}
-	c.SupabaseURL = os.Getenv("SUPABASE_URL")
-	c.SupabaseKey = os.Getenv("SUPABASE_KEY")
-	c.AuthOrigin = os.Getenv("AUTH_ORIGIN")
+	var urlSet, keySet, originSet bool
+	c.SupabaseURL, urlSet = os.LookupEnv("SUPABASE_URL")
+	c.SupabaseKey, keySet = os.LookupEnv("SUPABASE_KEY")
+	c.AuthOrigin, originSet = os.LookupEnv("AUTH_ORIGIN")
 	c.AgentCursorKey = []byte(os.Getenv("AGENT_CURSOR_KEY"))
 	raw, insecureSet := os.LookupEnv("AUTH_ALLOW_INSECURE_HTTP")
 	if insecureSet {
@@ -167,33 +168,31 @@ func Load() (Config, error) {
 			return Config{}, errors.New("AUTH_ALLOW_INSECURE_HTTP must be a boolean")
 		}
 	}
-	_, urlSet := os.LookupEnv("SUPABASE_URL")
-	_, keySet := os.LookupEnv("SUPABASE_KEY")
-	_, originSet := os.LookupEnv("AUTH_ORIGIN")
 	c.AuthEnabled = urlSet || keySet || originSet || insecureSet
-	if c.AuthEnabled {
-		if len(c.AgentCursorKey) < 32 {
-			return Config{}, errors.New("AGENT_CURSOR_KEY must contain at least 32 bytes when Auth is enabled")
+	if !c.AuthEnabled {
+		return c, nil
+	}
+	if len(c.AgentCursorKey) < 32 {
+		return Config{}, errors.New("AGENT_CURSOR_KEY must contain at least 32 bytes when Auth is enabled")
+	}
+	if c.SupabaseURL == "" || strings.TrimSpace(c.SupabaseKey) == "" || c.AuthOrigin == "" || c.DatabaseURL == "" {
+		return Config{}, errors.New("SUPABASE_URL, SUPABASE_KEY, AUTH_ORIGIN and DATABASE_URL must be configured together")
+	}
+	if c.AuthAllowInsecureHTTP && c.Environment != "development" {
+		return Config{}, errors.New("AUTH_ALLOW_INSECURE_HTTP is only allowed in development")
+	}
+	for _, item := range []struct {
+		key, value string
+		origin     bool
+	}{{"SUPABASE_URL", c.SupabaseURL, false}, {"AUTH_ORIGIN", c.AuthOrigin, true}} {
+		u, parseErr := url.Parse(item.value)
+		if parseErr != nil || u.Host == "" || u.Hostname() == "" || u.User != nil || u.ForceQuery || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") || (item.origin && u.Path != "") {
+			return Config{}, errors.New(item.key + " must be an origin URL without credentials, path, query or fragment")
 		}
-		if c.SupabaseURL == "" || strings.TrimSpace(c.SupabaseKey) == "" || c.AuthOrigin == "" || c.DatabaseURL == "" {
-			return Config{}, errors.New("SUPABASE_URL, SUPABASE_KEY, AUTH_ORIGIN and DATABASE_URL must be configured together")
-		}
-		if c.AuthAllowInsecureHTTP && c.Environment != "development" {
-			return Config{}, errors.New("AUTH_ALLOW_INSECURE_HTTP is only allowed in development")
-		}
-		for _, item := range []struct {
-			key, value string
-			origin     bool
-		}{{"SUPABASE_URL", c.SupabaseURL, false}, {"AUTH_ORIGIN", c.AuthOrigin, true}} {
-			u, parseErr := url.Parse(item.value)
-			if parseErr != nil || u.Host == "" || u.Hostname() == "" || u.User != nil || u.ForceQuery || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") || (item.origin && u.Path != "") {
-				return Config{}, errors.New(item.key + " must be an origin URL without credentials, path, query or fragment")
-			}
-			if u.Scheme != "https" {
-				ip := net.ParseIP(u.Hostname())
-				if !c.AuthAllowInsecureHTTP || u.Scheme != "http" || (u.Hostname() != "localhost" && (ip == nil || !ip.IsLoopback())) {
-					return Config{}, errors.New(item.key + " requires HTTPS; local HTTP requires explicit development configuration")
-				}
+		if u.Scheme != "https" {
+			ip := net.ParseIP(u.Hostname())
+			if !c.AuthAllowInsecureHTTP || u.Scheme != "http" || (u.Hostname() != "localhost" && (ip == nil || !ip.IsLoopback())) {
+				return Config{}, errors.New(item.key + " requires HTTPS; local HTTP requires explicit development configuration")
 			}
 		}
 	}

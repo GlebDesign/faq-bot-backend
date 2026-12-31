@@ -7,11 +7,17 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"slices"
 	"strconv"
 	"unicode/utf8"
 )
 
 func readJSONObject(w http.ResponseWriter, r *http.Request, maxBytes int64) map[string]json.RawMessage {
+	raw := readJSONBody(w, r, maxBytes)
+	return decodeJSONObject(json.NewDecoder(bytes.NewReader(raw)))
+}
+
+func readJSONBody(w http.ResponseWriter, r *http.Request, maxBytes int64) []byte {
 	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || media != "application/json" {
 		return nil
@@ -20,10 +26,10 @@ func readJSONObject(w http.ResponseWriter, r *http.Request, maxBytes int64) map[
 	if err != nil || !utf8.Valid(raw) || !validJSONSurrogates(raw) {
 		return nil
 	}
-	return decodeJSONObject(json.NewDecoder(bytes.NewReader(raw)))
+	return raw
 }
 
-func decodeJSONObject(dec *json.Decoder) map[string]json.RawMessage {
+func decodeJSONObject(dec *json.Decoder, allowed ...string) map[string]json.RawMessage {
 	if token, err := dec.Token(); err != nil || token != json.Delim('{') {
 		return nil
 	}
@@ -31,7 +37,7 @@ func decodeJSONObject(dec *json.Decoder) map[string]json.RawMessage {
 	for dec.More() {
 		token, err := dec.Token()
 		key, ok := token.(string)
-		if err != nil || !ok || fields[key] != nil {
+		if err != nil || !ok || fields[key] != nil || (len(allowed) != 0 && !slices.Contains(allowed, key)) {
 			return nil
 		}
 		var value json.RawMessage

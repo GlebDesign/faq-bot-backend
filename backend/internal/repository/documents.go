@@ -10,6 +10,12 @@ import (
 	"faqbot/backend/internal/service"
 )
 
+type DocumentUploads struct{ pool *sql.DB }
+
+func NewDocumentUploads(pool *sql.DB) *DocumentUploads {
+	return &DocumentUploads{pool: pool}
+}
+
 func (r *DocumentUploads) LockAgent(ctx context.Context, tx *sql.Tx, account, agent string) (int64, error) {
 	var revision int64
 	err := tx.QueryRowContext(ctx, `SELECT knowledge_revision FROM agents WHERE account_id=$1 AND id=$2 AND deleted_at IS NULL FOR UPDATE`, account, agent).Scan(&revision)
@@ -79,7 +85,7 @@ const documentJoin = ` FROM documents d JOIN document_versions v ON
  JOIN agents a ON (a.account_id,a.id)=(d.account_id,d.agent_id)
  WHERE d.account_id=$1 AND d.tombstoned_at IS NULL AND a.deleted_at IS NULL`
 
-func scanDocument(row interface{ Scan(...any) error }) (service.Document, error) {
+func scanDocument(row rowScanner) (service.Document, error) {
 	var doc service.Document
 	err := row.Scan(&doc.ID, &doc.AgentID, &doc.Name, &doc.Version, &doc.KnowledgeRevision, &doc.Status, &doc.ErrorCode)
 	if errors.Is(err, sql.ErrNoRows) {

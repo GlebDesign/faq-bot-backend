@@ -91,10 +91,7 @@ func (a *AuthHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "forbidden", "Запрос запрещён")
 		return
 	}
-	token := ""
-	if cookie, err := r.Cookie("faqbot_session"); err == nil {
-		token = cookie.Value
-	}
+	token := sessionToken(r)
 	switch path {
 	case "csrf":
 		if !a.allow(r, 20) {
@@ -112,10 +109,6 @@ func (a *AuthHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		session, err := a.auth.Session(r.Context(), token)
 		if err != nil {
 			a.writeAuthError(w, err)
-			return
-		}
-		if session.Identity == nil {
-			a.writeAuthError(w, service.ErrUnauthorized)
 			return
 		}
 		a.writeSession(w, http.StatusOK, session)

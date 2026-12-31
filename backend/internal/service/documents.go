@@ -10,7 +10,6 @@ import (
 	"io"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"faqbot/backend/internal/db"
 	"faqbot/backend/internal/models"
@@ -82,10 +81,6 @@ func NewDocuments(pool *sql.DB, store DocumentStore, storage DocumentStorage, ag
 	return &Documents{pool: pool, store: store, uploads: NewDocumentUploads(storage, agents), audit: audit, cursorKey: append([]byte(nil), cursorKey...)}
 }
 
-func validDocumentName(name string) bool {
-	return utf8.ValidString(name) && strings.TrimSpace(name) != "" && !strings.ContainsRune(name, 0) && utf8.RuneCountInString(name) <= 200
-}
-
 func (d *Documents) CheckUpload(ctx context.Context, s Scope, agent, key string) error {
 	if err := s.authorizeOwnerOrAdmin(); err != nil {
 		return err
@@ -106,7 +101,7 @@ func (d *Documents) CheckUpload(ctx context.Context, s Scope, agent, key string)
 }
 
 func (d *Documents) Create(ctx context.Context, s Scope, agent, key, name, text string) (Document, error) {
-	if !utf8.ValidString(text) || strings.ContainsRune(text, 0) || strings.TrimSpace(text) == "" || utf8.RuneCountInString(text) > 200000 {
+	if !validRequiredText(text, 200000) {
 		return Document{}, ErrInvalidDocument
 	}
 	return d.accept(ctx, s, agent, key, name, "create", "text/plain", strings.NewReader(text))
@@ -121,7 +116,7 @@ func (d *Documents) accept(ctx context.Context, s Scope, agent, key, name, opera
 	if err := s.authorizeOwnerOrAdmin(); err != nil {
 		return out, err
 	}
-	if !validIdempotencyKey(key) || !validDocumentName(name) {
+	if !validIdempotencyKey(key) || !validRequiredText(name, 200) {
 		return out, ErrInvalidDocument
 	}
 	if d.uploads.storage == nil {
@@ -138,11 +133,8 @@ func (d *Documents) accept(ctx context.Context, s Scope, agent, key, name, opera
 	if err != nil {
 		return out, errors.Join(err, d.uploads.cleanup(ctx, obj))
 	}
-	op, err := documentOperation(s, agent, operation, agent, key, payload)
-	if err != nil {
-		return out, errors.Join(err, d.uploads.cleanup(ctx, obj))
-	}
-	used, committing := false, false
+	op := documentOperation(s, agent, operation, agent, key, payload)
+	readyToCommit := false
 	err = db.WithTx(ctx, d.pool, func(ctx context.Context, tx *sql.Tx) error {
 		revision, err := d.store.LockAgent(ctx, tx, s.accountID, agent)
 		if err != nil {
@@ -159,10 +151,7 @@ func (d *Documents) accept(ctx context.Context, s Scope, agent, key, name, opera
 		if err := d.store.InsertDocument(ctx, tx, in, name, out.KnowledgeRevision); err != nil {
 			return err
 		}
-		job, err := uploadID()
-		if err != nil {
-			return err
-		}
+		job := newUUID()
 		if err := d.store.InsertDocumentJob(ctx, tx, out, job, saved.ID, saved.ID, "document.index", 1); err != nil {
 			return err
 		}
@@ -178,17 +167,16 @@ func (d *Documents) accept(ctx context.Context, s Scope, agent, key, name, opera
 		if err := d.store.CompleteDocument(ctx, tx, saved); err != nil {
 			return err
 		}
-		used = true
-		committing = true
+		readyToCommit = true
 		return nil
 	})
 	if err != nil {
-		if committing && !db.DefiniteCommitFailure(err) {
+		if readyToCommit && !db.DefiniteCommitFailure(err) {
 			return Document{}, errors.Join(ErrUploadUncertain, err)
 		}
 		return Document{}, errors.Join(err, d.uploads.cleanup(ctx, obj))
 	}
-	if !used {
+	if !readyToCommit {
 		if err := d.uploads.cleanup(ctx, obj); err != nil {
 			return Document{}, err
 		}
@@ -196,13 +184,9 @@ func (d *Documents) accept(ctx context.Context, s Scope, agent, key, name, opera
 	return out, nil
 }
 
-func documentOperation(s Scope, agent, operation, resource, key string, payload []byte) (DocumentOperation, error) {
-	id, err := uploadID()
-	if err != nil {
-		return DocumentOperation{}, err
-	}
+func documentOperation(s Scope, agent, operation, resource, key string, payload []byte) DocumentOperation {
 	kh, ph := sha256.Sum256([]byte(key)), sha256.Sum256(payload)
-	return DocumentOperation{ID: id, AccountID: s.accountID, ActorID: s.actorID, AgentID: agent, Operation: operation, Resource: resource, KeyHash: kh[:], PayloadHash: ph[:]}, nil
+	return DocumentOperation{ID: newUUID(), AccountID: s.accountID, ActorID: s.actorID, AgentID: agent, Operation: operation, Resource: resource, KeyHash: kh[:], PayloadHash: ph[:]}
 }
 
 func (d *Documents) Get(ctx context.Context, s Scope, id string) (Document, error) {
@@ -274,10 +258,7 @@ func (d *Documents) Retry(ctx context.Context, s Scope, id, key string) (Documen
 	if err != nil {
 		return out, err
 	}
-	op, err := documentOperation(s, agent, "reindex", id, key, []byte(id))
-	if err != nil {
-		return out, err
-	}
+	op := documentOperation(s, agent, "reindex", id, key, []byte(id))
 	err = db.WithTx(ctx, d.pool, func(ctx context.Context, tx *sql.Tx) error {
 		revision, err := d.store.LockAgent(ctx, tx, s.accountID, agent)
 		if err != nil {
@@ -298,10 +279,7 @@ func (d *Documents) Retry(ctx context.Context, s Scope, id, key string) (Documen
 			current.EventType != "document.index" && current.EventType != "document.reindex") {
 			return ErrDocumentState
 		}
-		job, err := uploadID()
-		if err != nil {
-			return err
-		}
+		job := newUUID()
 		candidate := current.Document
 		operation, event, attempt := current.OperationID, current.EventType, current.Attempt+1
 		if current.Status == "ready" {

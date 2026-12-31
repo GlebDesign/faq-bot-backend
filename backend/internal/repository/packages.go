@@ -66,7 +66,7 @@ func (p *Packages) List(ctx context.Context, accountID string, limit int, afterI
 	return items, db.WrapError("read package request rows", rows.Err())
 }
 
-func scanPackageRequest(row interface{ Scan(...any) error }) (models.PackageRequest, error) {
+func scanPackageRequest(row rowScanner) (models.PackageRequest, error) {
 	var out models.PackageRequest
 	err := row.Scan(&out.ID, &out.PackageID, &out.Requests, &out.Status, &out.Reason, &out.CreatedAt)
 	return out, err
