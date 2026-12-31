@@ -2,14 +2,10 @@ package handlers
 
 import (
 	"bytes"
-	"context"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
-	"net/url"
-	"strconv"
 	"time"
 	"unicode/utf8"
 
@@ -18,24 +14,13 @@ import (
 	"faqbot/backend/internal/service"
 )
 
-type ChatService interface {
-	CreateConversation(context.Context, service.Scope, string, string) (models.Conversation, error)
-	AcceptMessage(context.Context, service.Scope, string, string, string, string) (models.AIRequest, error)
-	ListConversations(context.Context, service.Scope, string, int, string) ([]models.Conversation, *string, error)
-	ListMessages(context.Context, service.Scope, string, int, string) ([]models.Message, *string, error)
-}
-
-type chatGenerationService interface {
-	GenerateMessage(context.Context, service.Scope, string, string, models.AIRequest) (models.AIRequest, bool, error)
-}
-
 type ChatHandler struct {
 	sessions CabinetSessions
-	chat     ChatService
+	chat     *service.Chat
 	origin   string
 }
 
-func NewChatHandler(sessions CabinetSessions, chat ChatService, origin string) *ChatHandler {
+func NewChatHandler(sessions CabinetSessions, chat *service.Chat, origin string) *ChatHandler {
 	return &ChatHandler{sessions: sessions, chat: chat, origin: origin}
 }
 
@@ -93,9 +78,9 @@ func (h *ChatHandler) history(w http.ResponseWriter, r *http.Request, conversati
 		writeChatError(w, err)
 		return
 	}
-	limit, cursor, err := cabinetPage(r.URL.RawQuery)
-	if err != nil {
-		writeChatError(w, err)
+	limit, cursor, ok := cabinetPage(r.URL.RawQuery)
+	if !ok {
+		writeChatError(w, service.ErrInvalidChat)
 		return
 	}
 	id := r.PathValue("id")
@@ -150,23 +135,22 @@ func (h *ChatHandler) acceptMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if op.State == "accepted" {
-		if generator, ok := h.chat.(chatGenerationService); ok {
-			generated, enabled, generateErr := generator.GenerateMessage(r.Context(), scope, r.PathValue("id"), in.ConversationID, op)
-			if enabled {
-				op = generated
-				if generateErr != nil && op.State != "failed" && op.State != "cancelled" {
-					writeChatError(w, generateErr)
-					return
-				}
-			}
+		op, err = h.chat.GenerateMessage(r.Context(), scope, r.PathValue("id"), in.ConversationID, op)
+		if err != nil && op.State != "failed" && op.State != "cancelled" {
+			writeChatError(w, err)
+			return
 		}
 	}
+	writeChatOperation(w, op, in.ConversationID, replayChatAnswer)
+}
+
+func writeChatOperation[T any](w http.ResponseWriter, op models.AIRequest, conversationID string, replay func(models.AIRequest, string) (T, bool)) {
 	switch op.State {
 	case "accepted", "generating":
 		w.Header().Set("Retry-After", "1")
-		writeJSON(w, http.StatusAccepted, dto.ChatOperation{OperationID: op.ID, MessageID: op.MessageID, ConversationID: in.ConversationID, Status: op.State})
+		writeJSON(w, http.StatusAccepted, dto.ChatOperation{OperationID: op.ID, MessageID: op.MessageID, ConversationID: conversationID, Status: op.State})
 	case "completed", "no_answer":
-		answer, ok := replayChatAnswer(op, in.ConversationID)
+		answer, ok := replay(op, conversationID)
 		if !ok {
 			writeChatError(w, errInvalidChatResult)
 			return
@@ -247,46 +231,6 @@ func (h *ChatHandler) scope(r *http.Request, mutation bool) (service.Scope, erro
 	return scope, nil
 }
 
-func cabinetScope(r *http.Request, sessions CabinetSessions, trustedOrigin string, mutation bool) (service.Scope, error) {
-	origin := r.Header.Get("Origin")
-	if len(r.Header.Values("Origin")) > 1 || ((mutation || origin != "") && origin != trustedOrigin) || r.Header.Get("Sec-Fetch-Site") == "cross-site" {
-		return service.Scope{}, service.ErrForbidden
-	}
-	token := ""
-	if cookie, err := r.Cookie("faqbot_session"); err == nil {
-		token = cookie.Value
-	}
-	scope, csrf, err := sessions.Scope(r.Context(), token)
-	if err != nil || !mutation {
-		return scope, err
-	}
-	provided := r.Header.Get("X-CSRF-Token")
-	if len(r.Header.Values("X-CSRF-Token")) != 1 || provided == "" || subtle.ConstantTimeCompare([]byte(csrf), []byte(provided)) != 1 {
-		return service.Scope{}, service.ErrForbidden
-	}
-	return scope, nil
-}
-
-func cabinetPage(raw string) (int, string, error) {
-	query, err := url.ParseQuery(raw)
-	if err != nil {
-		return 0, "", service.ErrInvalidChat
-	}
-	limit := 20
-	for name, values := range query {
-		if len(values) != 1 || values[0] == "" || (name != "limit" && name != "cursor") {
-			return 0, "", service.ErrInvalidChat
-		}
-		if name == "limit" {
-			limit, err = strconv.Atoi(values[0])
-			if err != nil {
-				return 0, "", service.ErrInvalidChat
-			}
-		}
-	}
-	return limit, query.Get("cursor"), nil
-}
-
 func decodeMessage(w http.ResponseWriter, r *http.Request) (dto.MessageCreate, error) {
 	fields := readJSONObject(w, r, 1<<20)
 	var in dto.MessageCreate
@@ -299,11 +243,6 @@ func decodeMessage(w http.ResponseWriter, r *http.Request) (dto.MessageCreate, e
 
 func conversationDTO(c models.Conversation) dto.Conversation {
 	return dto.Conversation{ID: c.ID, AgentID: c.AgentID, CreatedAt: c.CreatedAt.UTC().Format(time.RFC3339Nano)}
-}
-
-func cabinetMethodNotAllowed(w http.ResponseWriter, allow string) {
-	w.Header().Set("Allow", allow)
-	writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Метод не поддерживается")
 }
 
 func writeChatError(w http.ResponseWriter, err error) {

@@ -5,10 +5,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"encoding/xml"
 	"errors"
 	"fmt"
@@ -65,17 +63,6 @@ func NewDocumentUploads(storage DocumentStorage, agents uploadAgents) *DocumentU
 	return &DocumentUploads{storage: storage, agents: agents}
 }
 
-func uploadID() (string, error) {
-	var b [16]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		return "", fmt.Errorf("generate upload identity: %w", err)
-	}
-	b[6] = b[6]&15 | 64
-	b[8] = b[8]&63 | 128
-	s := hex.EncodeToString(b[:])
-	return s[:8] + "-" + s[8:12] + "-" + s[12:16] + "-" + s[16:20] + "-" + s[20:], nil
-}
-
 func (u *DocumentUploads) Prepare(ctx context.Context, scope Scope, agentID, declared string, src io.Reader, manual bool) (DocumentUploadRecord, DocumentObject, error) {
 	var out DocumentUploadRecord
 	var obj DocumentObject
@@ -117,14 +104,7 @@ func (u *DocumentUploads) Prepare(ctx context.Context, scope Scope, agentID, dec
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return out, obj, fmt.Errorf("rewind upload: %w", err)
 	}
-	docID, err := uploadID()
-	if err != nil {
-		return out, obj, err
-	}
-	attempt, err := uploadID()
-	if err != nil {
-		return out, obj, err
-	}
+	docID, attempt := newUUID(), newUUID()
 	key := "knowledge/" + scope.accountID + "/" + agentID + "/" + docID + "/1/" + attempt
 	obj, err = u.storage.Create(ctx, key, contextReader{ctx, f}, n, media)
 	if err != nil {

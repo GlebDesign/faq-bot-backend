@@ -7,7 +7,6 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -59,29 +58,10 @@ func NewAgents(pool *sql.DB, store AgentStore, audit AuditWriter, cleanup AgentC
 	return &Agents{pool: pool, store: store, audit: audit, cleanup: cleanup, cursorKey: append([]byte(nil), cursorKey...)}
 }
 
-func newUUID() string {
-	var b [16]byte
-	_, _ = rand.Read(b[:])
-	b[6] = (b[6] & 15) | 64
-	b[8] = (b[8] & 63) | 128
-	s := hex.EncodeToString(b[:])
-	return s[:8] + "-" + s[8:12] + "-" + s[12:16] + "-" + s[16:20] + "-" + s[20:]
-}
-
 func validAgent(in models.AgentInput) bool {
-	return utf8.ValidString(in.Name) && utf8.ValidString(in.Website) && utf8.ValidString(in.Description) && !strings.ContainsRune(in.Name, 0) && !strings.ContainsRune(in.Website, 0) && !strings.ContainsRune(in.Description, 0) && strings.TrimSpace(in.Name) != "" && utf8.RuneCountInString(in.Name) <= 100
-}
-
-func validIdempotencyKey(key string) bool {
-	if len(key) < 1 || len(key) > 128 {
-		return false
-	}
-	for _, c := range key {
-		if (c < 'A' || c > 'Z') && (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '_' && c != '-' {
-			return false
-		}
-	}
-	return true
+	return validRequiredText(in.Name, 100) &&
+		utf8.ValidString(in.Website) && !strings.ContainsRune(in.Website, 0) &&
+		utf8.ValidString(in.Description) && !strings.ContainsRune(in.Description, 0)
 }
 
 func (a *Agents) Get(ctx context.Context, s Scope, id string) (models.Agent, error) {
@@ -203,10 +183,7 @@ func (a *Agents) mutate(ctx context.Context, s Scope, operation, id, key, reques
 	hash := sha256.Sum256(raw)
 	keyHash := sha256.Sum256([]byte(key))
 	candidate := models.AgentOperation{ID: newUUID(), AccountID: s.accountID, ActorID: s.actorID, Operation: operation, Resource: id, KeyHash: keyHash[:], PayloadHash: hash[:]}
-	err = db.WithTx(ctx, a.pool, func(ctx context.Context, tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, "SET TRANSACTION ISOLATION LEVEL READ COMMITTED"); err != nil {
-			return db.WrapError("set agent operation isolation", err)
-		}
+	err = db.WithReadCommitted(ctx, a.pool, func(ctx context.Context, tx *sql.Tx) error {
 		op, err := a.store.Reserve(ctx, tx, candidate)
 		if err != nil {
 			return err

@@ -1,7 +1,6 @@
 package handlers
 
 import (
-	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -14,15 +13,30 @@ import (
 
 const widgetSessionsPath = "/api/v1/widget/sessions"
 
-type WidgetSessionHandler struct{ sessions *service.WidgetSessions }
+const embedTickets = "/api/v1/widget/embed-tickets"
+const embedSessions = "/api/v1/widget/embed-sessions"
 
-func NewWidgetSessionHandler(sessions *service.WidgetSessions) *WidgetSessionHandler {
-	return &WidgetSessionHandler{sessions: sessions}
+type WidgetSessionHandler struct {
+	requestLimiter
+	sessions *service.WidgetSessions
+	frame    string
+}
+
+func NewWidgetSessionHandler(sessions *service.WidgetSessions, frame string) *WidgetSessionHandler {
+	return &WidgetSessionHandler{sessions: sessions, frame: frame}
 }
 
 func (h *WidgetSessionHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		cabinetMethodNotAllowed(w, "POST, OPTIONS")
+		allow := "POST, OPTIONS"
+		if r.Pattern == embedSessions {
+			allow = "POST"
+		}
+		cabinetMethodNotAllowed(w, allow)
+		return
+	}
+	if !h.allow(r, 60) {
+		h.rateLimit(w)
 		return
 	}
 	origins := r.Header.Values("Origin")
@@ -32,11 +46,36 @@ func (h *WidgetSessionHandler) ServeHTTP(w http.ResponseWriter, r *http.Request)
 	}
 	fields := readJSONObject(w, r, 4096)
 	var in dto.WidgetSessionCreate
-	if r.URL.RawQuery != "" || len(fields) != 1 || json.Unmarshal(fields["agent_public_id"], &in.AgentPublicID) != nil {
+	exchange := r.Pattern == embedSessions
+	if r.URL.RawQuery != "" || !decodeString(fields["agent_public_id"], &in.AgentPublicID) || !exchange && len(fields) != 1 {
 		writeVisitorContactError(w, service.ErrInvalidVisitorContact)
 		return
 	}
-	result, err := h.sessions.Create(r.Context(), in.AgentPublicID, origins[0])
+	var result models.WidgetSession
+	var err error
+	switch r.Pattern {
+	case embedTickets:
+		var token string
+		token, err = h.sessions.Ticket(r.Context(), in.AgentPublicID, origins[0])
+		if err == nil {
+			w.Header().Set("Access-Control-Allow-Origin", origins[0])
+			writeJSON(w, 201, map[string]string{"ticket": token})
+			return
+		}
+	case embedSessions:
+		if origins[0] != h.frame {
+			writeVisitorContactError(w, service.ErrForbidden)
+			return
+		}
+		var parent, token string
+		if len(fields) != 3 || !decodeString(fields["parent_origin"], &parent) || !decodeString(fields["ticket"], &token) {
+			writeVisitorContactError(w, service.ErrInvalidVisitorContact)
+			return
+		}
+		result, err = h.sessions.Exchange(r.Context(), in.AgentPublicID, parent, h.frame, token)
+	default:
+		result, err = h.sessions.Create(r.Context(), in.AgentPublicID, origins[0])
+	}
 	if err != nil {
 		switch {
 		case errors.Is(err, service.ErrAgentNotFound):

@@ -1,35 +1,26 @@
 package handlers
 
 import (
-	"context"
 	"crypto/subtle"
 	"errors"
 	"io"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"faqbot/backend/internal/service"
 )
 
-type DocumentService interface {
-	CheckUpload(context.Context, service.Scope, string, string) error
-	Create(context.Context, service.Scope, string, string, string, string) (service.Document, error)
-	Upload(context.Context, service.Scope, string, string, string, string, io.Reader) (service.Document, error)
-	Get(context.Context, service.Scope, string) (service.Document, error)
-	List(context.Context, service.Scope, string, int, string) ([]service.Document, *string, error)
-	Retry(context.Context, service.Scope, string, string) (service.DocumentJob, error)
-	Job(context.Context, service.Scope, string) (service.DocumentJob, error)
-}
-
 type DocumentHandler struct {
 	sessions  CabinetSessions
-	documents DocumentService
+	documents *service.Documents
 	origin    string
 }
 
-func NewDocumentHandler(s CabinetSessions, d DocumentService, origin string) *DocumentHandler {
+func NewDocumentHandler(s CabinetSessions, d *service.Documents, origin string) *DocumentHandler {
 	return &DocumentHandler{sessions: s, documents: d, origin: origin}
 }
 
@@ -78,11 +69,7 @@ func (h *DocumentHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, service.ErrForbidden)
 		return
 	}
-	token := ""
-	if c, err := r.Cookie("faqbot_session"); err == nil {
-		token = c.Value
-	}
-	scope, csrf, err := h.sessions.Scope(r.Context(), token)
+	scope, csrf, err := h.sessions.Scope(r.Context(), sessionToken(r))
 	if err != nil {
 		h.writeError(w, err)
 		return
@@ -115,10 +102,22 @@ func (h *DocumentHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "create":
 		h.create(w, r, scope, agent, key)
 	case "upload":
+		controller := http.NewResponseController(w)
+		now := time.Now()
+		if err := controller.SetReadDeadline(now.Add(90 * time.Second)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+			h.writeError(w, service.ErrDocumentUnavailable)
+			return
+		}
+		if err := controller.SetWriteDeadline(now.Add(115 * time.Second)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+			h.writeError(w, service.ErrDocumentUnavailable)
+			return
+		}
 		r.Body = http.MaxBytesReader(w, r.Body, service.DocumentUploadLimit+(64<<10))
 		if err := r.ParseMultipartForm(1 << 20); err != nil {
 			var tooLarge *http.MaxBytesError
-			if errors.As(err, &tooLarge) {
+			if errors.Is(err, os.ErrDeadlineExceeded) {
+				writeError(w, http.StatusRequestTimeout, "upload_timeout", "Истекло время загрузки файла")
+			} else if errors.As(err, &tooLarge) {
 				h.writeError(w, service.ErrUploadTooLarge)
 			} else {
 				h.writeError(w, service.ErrInvalidDocument)
@@ -178,7 +177,7 @@ func (h *DocumentHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			h.writeError(w, e)
 			return
 		}
-		w.Header().Set("ETag", string(rune(34))+strconv.FormatInt(out.Version, 10)+string(rune(34)))
+		w.Header().Set("ETag", `"`+strconv.FormatInt(out.Version, 10)+`"`)
 		writeJSON(w, 200, out)
 	case "job":
 		out, e := h.documents.Job(r.Context(), scope, job)

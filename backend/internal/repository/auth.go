@@ -42,10 +42,7 @@ func (a *Auth) Bootstrap(ctx context.Context, subject string) (models.Identity, 
 	if subject == "" {
 		return identity, service.ErrBadGateway
 	}
-	err := db.WithTx(ctx, a.pool, func(ctx context.Context, tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, "SET TRANSACTION ISOLATION LEVEL READ COMMITTED"); err != nil {
-			return db.WrapError("set bootstrap isolation level", err)
-		}
+	err := db.WithReadCommitted(ctx, a.pool, func(ctx context.Context, tx *sql.Tx) error {
 		userID := uuid()
 		var inserted string
 		err := tx.QueryRowContext(ctx,

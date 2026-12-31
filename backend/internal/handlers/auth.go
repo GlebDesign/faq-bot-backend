@@ -25,7 +25,7 @@ type AuthService interface {
 	Logout(context.Context, string, string) error
 }
 
-type authAttempts struct {
+type requestAttempts struct {
 	since time.Time
 	count int
 }
@@ -34,15 +34,19 @@ type AuthHandler struct {
 	auth     AuthService
 	origin   string
 	insecure bool
+	requestLimiter
+}
+
+type requestLimiter struct {
 	mu       sync.Mutex
-	attempts map[string]authAttempts
+	attempts map[string]requestAttempts
 }
 
 func NewAuthHandler(auth AuthService, origin string, insecureDevelopment bool) *AuthHandler {
-	return &AuthHandler{auth: auth, origin: origin, insecure: insecureDevelopment && strings.HasPrefix(origin, "http://"), attempts: make(map[string]authAttempts)}
+	return &AuthHandler{auth: auth, origin: origin, insecure: insecureDevelopment && strings.HasPrefix(origin, "http://")}
 }
 
-func (a *AuthHandler) allow(r *http.Request, limit int) bool {
+func (a *requestLimiter) allow(r *http.Request, limit int) bool {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		host = r.RemoteAddr
@@ -51,6 +55,9 @@ func (a *AuthHandler) allow(r *http.Request, limit int) bool {
 	now := time.Now()
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if a.attempts == nil {
+		a.attempts = make(map[string]requestAttempts)
+	}
 	for key, entry := range a.attempts {
 		if now.Sub(entry.since) >= time.Minute {
 			delete(a.attempts, key)
@@ -91,10 +98,7 @@ func (a *AuthHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "forbidden", "Запрос запрещён")
 		return
 	}
-	token := ""
-	if cookie, err := r.Cookie("faqbot_session"); err == nil {
-		token = cookie.Value
-	}
+	token := sessionToken(r)
 	switch path {
 	case "csrf":
 		if !a.allow(r, 20) {
@@ -112,10 +116,6 @@ func (a *AuthHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		session, err := a.auth.Session(r.Context(), token)
 		if err != nil {
 			a.writeAuthError(w, err)
-			return
-		}
-		if session.Identity == nil {
-			a.writeAuthError(w, service.ErrUnauthorized)
 			return
 		}
 		a.writeSession(w, http.StatusOK, session)
@@ -184,7 +184,7 @@ func (a *AuthHandler) writeSession(w http.ResponseWriter, status int, s models.S
 	writeJSON(w, status, dto.AuthSession{Identity: dto.AuthIdentity{UserID: i.UserID, AccountID: i.AccountID, Role: i.Role, AuditRead: i.AuditRead}, ExpiresAt: s.ExpiresAt, CSRFToken: s.CSRF})
 }
 
-func (a *AuthHandler) rateLimit(w http.ResponseWriter) {
+func (a *requestLimiter) rateLimit(w http.ResponseWriter) {
 	w.Header().Set("Retry-After", "60")
 	writeError(w, http.StatusTooManyRequests, "rate_limited", "Слишком много запросов")
 }

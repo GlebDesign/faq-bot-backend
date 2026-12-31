@@ -27,6 +27,8 @@ var (
 const widgetConsentVersion = "v1"
 
 type WidgetSessionStore interface {
+	IssueTicket(context.Context, *sql.Tx, models.PublishedWidget, string, [32]byte) error
+	ConsumeTicket(context.Context, *sql.Tx, models.PublishedWidget, string, [32]byte) error
 	Published(context.Context, *sql.Tx, string, string) (models.PublishedWidget, error)
 	Insert(context.Context, *sql.Tx, models.VerifiedWidgetSession, string, int64, [32]byte) (time.Time, error)
 	Verify(context.Context, [32]byte) (models.VerifiedWidgetSession, error)
@@ -59,6 +61,38 @@ func (s *WidgetSessions) AllowsOrigin(ctx context.Context, origin string) (bool,
 }
 
 func (s *WidgetSessions) Create(ctx context.Context, publicID, origin string) (models.WidgetSession, error) {
+	return s.create(ctx, publicID, origin, "", "")
+}
+
+func (s *WidgetSessions) Ticket(ctx context.Context, publicID, origin string) (string, error) {
+	if !validWidgetOrigin(origin) || !widgetPublicID.MatchString(publicID) {
+		return "", ErrForbidden
+	}
+	token := rand.Text()
+	err := db.WithTx(ctx, s.pool, func(ctx context.Context, tx *sql.Tx) error {
+		p, err := s.store.Published(ctx, tx, publicID, origin)
+		if err != nil {
+			return err
+		}
+		if !p.OriginAllowed || strings.TrimSpace(p.CompanyName) == "" {
+			return ErrForbidden
+		}
+		return s.store.IssueTicket(ctx, tx, p, origin, sha256.Sum256([]byte(token)))
+	})
+	if err != nil {
+		return "", err
+	}
+	return token, nil
+}
+
+func (s *WidgetSessions) Exchange(ctx context.Context, publicID, parent, frame, ticket string) (models.WidgetSession, error) {
+	if !validWidgetOrigin(frame) || ticket == "" {
+		return models.WidgetSession{}, ErrForbidden
+	}
+	return s.create(ctx, publicID, parent, frame, ticket)
+}
+
+func (s *WidgetSessions) create(ctx context.Context, publicID, origin, frame, ticket string) (models.WidgetSession, error) {
 	if !validWidgetOrigin(origin) {
 		return models.WidgetSession{}, ErrForbidden
 	}
@@ -77,6 +111,11 @@ func (s *WidgetSessions) Create(ctx context.Context, publicID, origin string) (m
 		if strings.TrimSpace(published.CompanyName) == "" {
 			return ErrAgentNotFound
 		}
+		if frame != "" {
+			if err := s.store.ConsumeTicket(ctx, tx, published, origin, sha256.Sum256([]byte(ticket))); err != nil {
+				return err
+			}
+		}
 		config, err := decodePublishedWidget(published.Config)
 		if err != nil {
 			return err
@@ -87,7 +126,7 @@ func (s *WidgetSessions) Create(ctx context.Context, publicID, origin string) (m
 		}
 		token := base64.RawURLEncoding.EncodeToString(secret[:])
 		session := models.VerifiedWidgetSession{
-			AccountID: published.AccountID, AgentID: published.AgentID, VisitorID: newUUID(),
+			Origin: frame, AccountID: published.AccountID, AgentID: published.AgentID, VisitorID: newUUID(),
 			ConversationID: newUUID(), ConsentVersion: widgetConsentVersion,
 		}
 		expiresAt, err := s.store.Insert(ctx, tx, session, origin, published.ConfigRevision, sha256.Sum256([]byte(token)))

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"net"
 	"net/http"
 	"os"
@@ -88,6 +89,14 @@ func checkAPIStartupAndShutdown(t *testing.T, authEnv []string) {
 	}
 	if len(authEnv) != 0 {
 		for _, route := range []struct{ method, path string }{
+			{http.MethodGet, "/api/v1/auth/session"},
+			{http.MethodGet, "/api/v1/agents"},
+			{http.MethodGet, "/api/v1/agents/1/documents"},
+			{http.MethodGet, "/api/v1/agents/1/widget-settings"},
+			{http.MethodGet, "/api/v1/agents/1/conversations"},
+			{http.MethodGet, "/api/v1/packages"},
+			{http.MethodGet, "/api/v1/contact-requests"},
+			{http.MethodGet, "/api/v1/widget/messages"},
 			{http.MethodGet, "/api/v1/audit-events"},
 			{http.MethodGet, "/api/v1/audit-events/00000000-0000-4000-8000-000000000001"},
 			{http.MethodPost, "/api/v1/support/tickets"},
@@ -99,7 +108,9 @@ func checkAPIStartupAndShutdown(t *testing.T, authEnv []string) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			req.Header.Set("Origin", "https://faq.example.invalid")
+			if route.path != "/api/v1/widget/messages" {
+				req.Header.Set("Origin", "https://faq.example.invalid")
+			}
 			res, err := client.Do(req)
 			if err != nil {
 				t.Fatal(err)
@@ -128,5 +139,53 @@ func checkAPIStartupAndShutdown(t *testing.T, authEnv []string) {
 	}
 	if !bytes.Contains(logs.Bytes(), []byte("API shutting down")) || !bytes.Contains(logs.Bytes(), []byte("API stopped")) {
 		t.Fatal("shutdown lifecycle not logged")
+	}
+}
+
+func TestStopBackgroundWaitsForExit(t *testing.T) {
+	cancelled := make(chan struct{})
+	release := make(chan struct{})
+	stop := startBackground(t.Context(), func(ctx context.Context) {
+		<-ctx.Done()
+		close(cancelled)
+		<-release
+	})
+	stopped := make(chan struct{})
+	go func() {
+		stop()
+		close(stopped)
+	}()
+	select {
+	case <-cancelled:
+	case <-time.After(time.Second):
+		close(release)
+		t.Fatal("stop did not cancel the worker")
+	}
+	select {
+	case <-stopped:
+		t.Error("stop returned before the worker exited")
+	case <-time.After(20 * time.Millisecond):
+	}
+	close(release)
+	select {
+	case <-stopped:
+	case <-time.After(time.Second):
+		t.Fatal("stop did not return after worker exit")
+	}
+}
+
+func TestBackgroundParentCancellation(t *testing.T) {
+	parent, cancel := context.WithCancel(t.Context())
+	exited := make(chan struct{})
+	stop := startBackground(parent, func(ctx context.Context) {
+		<-ctx.Done()
+		close(exited)
+	})
+	defer stop()
+	cancel()
+	select {
+	case <-exited:
+	case <-time.After(time.Second):
+		t.Fatal("worker ignored parent cancellation")
 	}
 }

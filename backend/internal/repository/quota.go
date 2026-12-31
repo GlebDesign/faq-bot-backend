@@ -60,10 +60,7 @@ func lockQuotaAccount(ctx context.Context, tx *sql.Tx, accountID string) error {
 }
 
 func (q *Quota) write(ctx context.Context, accountID string, fn func(context.Context, *sql.Tx) error) error {
-	return db.WithTx(ctx, q.pool, func(ctx context.Context, tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, "SET TRANSACTION ISOLATION LEVEL READ COMMITTED"); err != nil {
-			return db.WrapError("set quota isolation", err)
-		}
+	return db.WithReadCommitted(ctx, q.pool, func(ctx context.Context, tx *sql.Tx) error {
 		if err := lockQuotaAccount(ctx, tx, accountID); err != nil {
 			return err
 		}

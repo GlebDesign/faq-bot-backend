@@ -69,20 +69,23 @@ func run(logger *slog.Logger) (err error) {
 	var aiRPC *aiclient.Client
 	var aiGenerator *aigeneration.Generator
 	if cfg.AIAddress != "" {
-		tlsConfig, err := loadAIClientTLS(cfg.AITLSDir, cfg.AIServerName)
-		if err != nil {
-			return err
+		tlsConfig, tlsErr := loadAIClientTLS(cfg.AITLSDir, cfg.AIServerName)
+		if tlsErr != nil {
+			return tlsErr
 		}
 		aiRPC, err = aiclient.New(cfg.AIAddress, tlsConfig, cfg.AITimeout)
 		if err != nil {
 			return err
 		}
+		defer func() {
+			if closeErr := aiRPC.Close(); closeErr != nil {
+				err = errors.Join(err, closeErr)
+			}
+		}()
 		aiGenerator, err = aigeneration.New(aiRPC)
 		if err != nil {
-			_ = aiRPC.Close()
 			return err
 		}
-		defer func() { err = errors.Join(err, aiRPC.Close()) }()
 	}
 	if !cfg.AuthEnabled && cfg.Environment != "development" {
 		return errors.New("authentication configuration is required outside development")
@@ -101,6 +104,8 @@ func run(logger *slog.Logger) (err error) {
 			}
 		}()
 	}
+	documentStore := repository.NewDocumentUploads(pool)
+	audit := service.NewAudit(repository.NewAudit())
 	if cfg.AMQPURL != "" {
 		if pool == nil {
 			return errors.New("AMQP relay requires database configuration")
@@ -109,28 +114,13 @@ func run(logger *slog.Logger) (err error) {
 		if err != nil {
 			return err
 		}
-		results := service.NewResults(pool, repository.NewDocumentUploads(pool), service.NewAudit(repository.NewAudit()))
-		consumerCtx, stopConsumer := context.WithCancel(ctx)
-		consumerDone := make(chan struct{})
-		go func() {
-			defer close(consumerDone)
-			resultconsumer.New(cfg.AMQPURL, cfg.AMQPResultsExchangeType, cfg.AMQPDocumentJobsDLQ, results, logger).Run(consumerCtx)
-		}()
-		defer func() {
-			stopConsumer()
-			<-consumerDone
-		}()
-		relayCtx, stopRelay := context.WithCancel(ctx)
-		done := make(chan struct{})
-		go func() {
-			defer close(done)
-			outbox.New(pool, pub, logger).Run(relayCtx)
-		}()
-		defer func() {
-			stopRelay()
-			<-done
-			pub.Close()
-		}()
+		results := service.NewResults(pool, documentStore, audit)
+		consumer := resultconsumer.New(cfg.AMQPURL, cfg.AMQPResultsExchangeType, cfg.AMQPDocumentJobsDLQ, results, logger)
+		stopConsumer := startBackground(ctx, consumer.Run)
+		defer stopConsumer()
+		defer pub.Close()
+		stopRelay := startBackground(ctx, outbox.New(pool, pub, logger).Run)
+		defer stopRelay()
 	}
 	listener, err := net.Listen("tcp", cfg.ListenAddr)
 	if err != nil {
@@ -141,33 +131,22 @@ func run(logger *slog.Logger) (err error) {
 	if pool != nil {
 		health.Check = pool.PingContext
 	}
-	var auth *handlers.AuthHandler
-	var agents *handlers.AgentHandler
-	var documents *handlers.DocumentHandler
-	var widgetConfigs *handlers.WidgetConfigHandler
-	var widgetSessions *handlers.WidgetSessionHandler
-	var widgetChat *handlers.WidgetChatHandler
-	var chat *handlers.ChatHandler
-	var packages *handlers.PackageHandler
-	var support *handlers.SupportHandler
-	var visitorContacts *handlers.VisitorContactHandler
-	var auditEvents *handlers.AuditHandler
+	var endpoints []http.Handler
 	if cfg.AuthEnabled {
 		authStore := repository.NewAuthWithTrial(pool, cfg.TrialRequests, cfg.TrialDays)
 		authService := service.New(authStore, authprovider.NewSupabase(cfg.SupabaseURL, cfg.SupabaseKey))
-		auth = handlers.NewAuthHandler(authService, cfg.AuthOrigin, cfg.AuthAllowInsecureHTTP)
+		auth := handlers.NewAuthHandler(authService, cfg.AuthOrigin, cfg.AuthAllowInsecureHTTP)
 		agentStore := repository.NewAgents(pool)
-		audit := service.NewAudit(repository.NewAudit())
 		var originals service.DocumentStorage
 		if cfg.DocumentStorage == "postgres" {
 			originals = postgres.NewOriginals(pool)
 		}
-		documents = handlers.NewDocumentHandler(authService, service.NewDocuments(pool, repository.NewDocumentUploads(pool), originals, agentStore, audit, cfg.AgentCursorKey), cfg.AuthOrigin)
-		auditEvents = handlers.NewAuditHandler(authService, service.NewAuditRead(pool, repository.NewAuditReader(pool), audit, cfg.AgentCursorKey), cfg.AuthOrigin)
-		widgetConfigs = handlers.NewWidgetConfigHandler(authService, service.NewWidgetConfigs(pool, repository.NewWidgetConfigs(pool), agentStore, audit), cfg.AuthOrigin)
+		documents := handlers.NewDocumentHandler(authService, service.NewDocuments(pool, documentStore, originals, agentStore, audit, cfg.AgentCursorKey), cfg.AuthOrigin)
+		auditEvents := handlers.NewAuditHandler(authService, service.NewAuditRead(pool, repository.NewAuditReader(pool), audit, cfg.AgentCursorKey), cfg.AuthOrigin)
+		widgetConfigs := handlers.NewWidgetConfigHandler(authService, service.NewWidgetConfigs(pool, repository.NewWidgetConfigs(pool), agentStore, audit), cfg.AuthOrigin)
 		quota := repository.NewQuota(pool)
-		agents = handlers.NewAgentHandler(authService, service.NewAgents(pool, agentStore, audit, agentStore, cfg.AgentCursorKey), cfg.AuthOrigin)
-		chatRuntime := []service.ChatRuntime(nil)
+		agents := handlers.NewAgentHandler(authService, service.NewAgents(pool, agentStore, audit, agentStore, cfg.AgentCursorKey), cfg.AuthOrigin)
+		var chatRuntime []service.ChatRuntime
 		if aiGenerator != nil {
 			chatRuntime = append(chatRuntime, service.ChatRuntime{
 				Generation: service.NewGeneration(quota), Timeout: cfg.AITimeout,
@@ -175,27 +154,27 @@ func run(logger *slog.Logger) (err error) {
 			})
 		}
 		chatService := service.NewChat(pool, repository.NewChat(pool), cfg.AgentCursorKey, chatRuntime...)
-		chat = handlers.NewChatHandler(authService, chatService, cfg.AuthOrigin)
-		packages = handlers.NewPackageHandler(authService, service.NewPackages(pool, repository.NewPackages(pool), quota, audit, cfg.AgentCursorKey), cfg.AuthOrigin)
-		support = handlers.NewSupportHandler(authService, service.NewSupport(pool, repository.NewSupport(pool), audit, cfg.AgentCursorKey), cfg.AuthOrigin)
+		chat := handlers.NewChatHandler(authService, chatService, cfg.AuthOrigin)
+		packages := handlers.NewPackageHandler(authService, service.NewPackages(pool, repository.NewPackages(pool), quota, audit, cfg.AgentCursorKey), cfg.AuthOrigin)
+		support := handlers.NewSupportHandler(authService, service.NewSupport(pool, repository.NewSupport(pool), audit, cfg.AgentCursorKey), cfg.AuthOrigin)
 		widgetStore := repository.NewWidgetSessions(pool)
 		widgetService := service.NewWidgetSessions(pool, widgetStore)
-		widgetSessions = handlers.NewWidgetSessionHandler(widgetService)
-		widgetChat = handlers.NewWidgetChatHandler(widgetService, chatService)
-		visitorContacts = handlers.NewVisitorContactHandler(authService, service.NewVisitorContacts(pool, repository.NewVisitorContacts(pool), audit, cfg.AgentCursorKey), cfg.AuthOrigin, widgetService)
-		recoveryCtx, stopRecovery := context.WithCancel(ctx)
-		recoveryDone := make(chan struct{})
-		go func() {
-			defer close(recoveryDone)
-			recoverQuota(recoveryCtx, quota, widgetStore, logger)
-		}()
-		defer func() {
-			stopRecovery()
-			<-recoveryDone
-		}()
+		widgetSessions := handlers.NewWidgetSessionHandler(widgetService, cfg.WidgetFrameOrigin)
+		widgetChat := handlers.NewWidgetChatHandler(widgetService, chatService)
+		visitorContacts := handlers.NewVisitorContactHandler(authService, service.NewVisitorContacts(pool, repository.NewVisitorContacts(pool), audit, cfg.AgentCursorKey), cfg.AuthOrigin, widgetService)
+		endpoints = []http.Handler{
+			&handlers.PlatformHandler{Sessions: authService, Origin: cfg.AuthOrigin, Platform: service.Platform{Store: repository.Platform{Pool: pool}, CursorKey: cfg.AgentCursorKey}},
+			&handlers.InstallationHandler{Sessions: authService, Origin: cfg.AuthOrigin, Settings: service.Installation{Pool: pool, Store: agentStore, Audit: audit}},
+			auth, agents, documents, widgetConfigs, chat, packages, auditEvents,
+			support, visitorContacts, widgetSessions, widgetChat,
+		}
+		stopRecovery := startBackground(ctx, func(ctx context.Context) {
+			recoverQuota(ctx, quota, widgetStore, logger)
+		})
+		defer stopRecovery()
 	}
 	server := &http.Server{
-		Handler:           handlers.NewHandler(health, auth, agents, documents, widgetConfigs, chat, packages, auditEvents, support, visitorContacts, widgetSessions, widgetChat),
+		Handler:           handlers.NewHandler(health, endpoints...),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,
@@ -204,7 +183,7 @@ func run(logger *slog.Logger) (err error) {
 	}
 	var workerErr <-chan error
 	if cfg.AIWorkerListenAddr != "" {
-		worker, done, startErr := startWorkerServer(cfg, repository.NewDocumentUploads(pool))
+		worker, done, startErr := startWorkerServer(cfg, documentStore)
 		if startErr != nil {
 			return startErr
 		}
@@ -244,6 +223,19 @@ func run(logger *slog.Logger) (err error) {
 	}
 	logger.Info("API stopped")
 	return nil
+}
+
+func startBackground(parent context.Context, run func(context.Context)) func() {
+	ctx, cancel := context.WithCancel(parent)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		run(ctx)
+	}()
+	return func() {
+		cancel()
+		<-done
+	}
 }
 
 func recoverQuota(ctx context.Context, quota *repository.Quota, widgets *repository.WidgetSessions, logger *slog.Logger) {

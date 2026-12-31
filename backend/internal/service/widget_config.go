@@ -7,9 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
+	"regexp"
 	"time"
-	"unicode/utf8"
 
 	"faqbot/backend/internal/db"
 	"faqbot/backend/internal/models"
@@ -39,40 +38,34 @@ func NewWidgetConfigs(pool *sql.DB, store WidgetConfigStore, operations WidgetCo
 }
 
 func DefaultWidgetConfig() models.WidgetConfig {
-	return models.WidgetConfig{SchemaVersion: 1, Name: "Помощник", Greeting: "Чем помочь?", PrimaryColor: "#2563EB", BackgroundColor: "#FFFFFF", MessageColor: "#EFF6FF", TextColor: "#111827", FontFamily: "system", FontSize: 16, Radius: 16, ButtonShape: "circle", Position: "bottom_right", OffsetX: 24, OffsetY: 24, IconID: "chat", Placeholder: "Введите вопрос", ButtonLabel: "Открыть чат"}
+	return models.WidgetConfig{
+		SchemaVersion: 1, Name: "Помощник", Greeting: "Чем помочь?",
+		PrimaryColor: "#2563EB", BackgroundColor: "#FFFFFF", MessageColor: "#EFF6FF", TextColor: "#111827",
+		FontFamily: "system", FontSize: 16, Radius: 16, ButtonShape: "circle",
+		Position: "bottom_right", OffsetX: 24, OffsetY: 24, IconID: "chat",
+		Placeholder: "Введите вопрос", ButtonLabel: "Открыть чат",
+	}
 }
+
+var (
+	widgetAssetID = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$")
+	widgetColor   = regexp.MustCompile("^#[A-Fa-f0-9]{6}$")
+)
 
 func validWidgetConfig(c models.WidgetConfig) bool {
-	avatar := c.AvatarAssetID == nil || (runeLen(*c.AvatarAssetID) > 0 && runeLen(*c.AvatarAssetID) <= 80 && widgetAssetID(*c.AvatarAssetID))
-	return c.SchemaVersion == 1 && runeLen(c.Name) > 0 && runeLen(c.Name) <= 100 && utf8Widget(c.Name) && avatar && runeLen(c.Greeting) > 0 && runeLen(c.Greeting) <= 500 && utf8Widget(c.Greeting) && color(c.PrimaryColor) && color(c.BackgroundColor) && color(c.MessageColor) && color(c.TextColor) && oneOf(c.FontFamily, "system", "Arial", "Verdana") && c.FontSize >= 12 && c.FontSize <= 24 && c.Radius >= 0 && c.Radius <= 32 && oneOf(c.ButtonShape, "circle", "rounded", "square") && oneOf(c.Position, "bottom_left", "bottom_right") && c.OffsetX >= 0 && c.OffsetX <= 64 && c.OffsetY >= 0 && c.OffsetY <= 64 && oneOf(c.IconID, "chat", "help", "message") && runeLen(c.Placeholder) > 0 && runeLen(c.Placeholder) <= 100 && utf8Widget(c.Placeholder) && runeLen(c.ButtonLabel) > 0 && runeLen(c.ButtonLabel) <= 40 && utf8Widget(c.ButtonLabel)
-}
-
-func widgetAssetID(s string) bool {
-	if len(s) == 0 || !strings.ContainsRune("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", rune(s[0])) {
-		return false
-	}
-	for _, r := range s[1:] {
-		if !strings.ContainsRune("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-", r) {
-			return false
-		}
-	}
-	return true
-}
-
-func utf8Widget(s string) bool {
-	return utf8.ValidString(s) && strings.TrimSpace(s) != "" && !strings.ContainsRune(s, 0)
-}
-func runeLen(s string) int { return utf8.RuneCountInString(s) }
-func color(s string) bool {
-	if len(s) != 7 || s[0] != '#' {
-		return false
-	}
-	for _, r := range s[1:] {
-		if !strings.ContainsRune("0123456789abcdefABCDEF", r) {
-			return false
-		}
-	}
-	return true
+	return c.SchemaVersion == 1 &&
+		validRequiredText(c.Name, 100) &&
+		(c.AvatarAssetID == nil || widgetAssetID.MatchString(*c.AvatarAssetID)) &&
+		validRequiredText(c.Greeting, 500) &&
+		widgetColor.MatchString(c.PrimaryColor) && widgetColor.MatchString(c.BackgroundColor) &&
+		widgetColor.MatchString(c.MessageColor) && widgetColor.MatchString(c.TextColor) &&
+		oneOf(c.FontFamily, "system", "Arial", "Verdana") &&
+		c.FontSize >= 12 && c.FontSize <= 24 && c.Radius >= 0 && c.Radius <= 32 &&
+		oneOf(c.ButtonShape, "circle", "rounded", "square") &&
+		oneOf(c.Position, "bottom_left", "bottom_right") &&
+		c.OffsetX >= 0 && c.OffsetX <= 64 && c.OffsetY >= 0 && c.OffsetY <= 64 &&
+		oneOf(c.IconID, "chat", "help", "message") &&
+		validRequiredText(c.Placeholder, 100) && validRequiredText(c.ButtonLabel, 40)
 }
 
 func (w *WidgetConfigs) Get(ctx context.Context, scope Scope, agentID string) (models.WidgetSettings, error) {
@@ -98,26 +91,19 @@ func (w *WidgetConfigs) Mutate(ctx context.Context, scope Scope, agentID, operat
 	if operation == "reset" {
 		config = DefaultWidgetConfig()
 	}
-	payload, err := json.Marshal(config)
-	if err != nil {
-		return models.WidgetSettings{}, fmt.Errorf("encode widget config: %w", err)
-	}
 	keyHash := sha256.Sum256([]byte(key))
 	payloadHash, err := json.Marshal(struct {
 		Operation string
 		Revision  int64
-		Config    json.RawMessage
-	}{operation, revision, payload})
+		Config    models.WidgetConfig
+	}{operation, revision, config})
 	if err != nil {
 		return models.WidgetSettings{}, fmt.Errorf("encode widget config operation: %w", err)
 	}
 	requestHash := sha256.Sum256(payloadHash)
 	candidate := models.AgentOperation{ID: newUUID(), AccountID: scope.accountID, ActorID: scope.actorID, Operation: "widget_settings", Resource: agentID, KeyHash: keyHash[:], PayloadHash: requestHash[:]}
 	var result models.WidgetSettings
-	err = db.WithTx(ctx, w.pool, func(ctx context.Context, tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, "SET TRANSACTION ISOLATION LEVEL READ COMMITTED"); err != nil {
-			return db.WrapError("set widget config isolation", err)
-		}
+	err = db.WithReadCommitted(ctx, w.pool, func(ctx context.Context, tx *sql.Tx) error {
 		op, err := w.operations.Reserve(ctx, tx, candidate)
 		if err != nil {
 			return err
@@ -132,7 +118,14 @@ func (w *WidgetConfigs) Mutate(ctx context.Context, scope Scope, agentID, operat
 		if err != nil {
 			return err
 		}
-		if err := w.audit.WriteInTx(ctx, tx, models.AuditActor{Type: "user", ID: scope.actorID}, models.AuditEvent{OperationID: op.ID, Scope: "tenant", AccountID: scope.accountID, Action: "widget.settings_updated", EntityType: "widget", EntityID: agentID, Outcome: "success", OccurredAt: time.Now().UTC(), RequestID: op.ID, SourceService: "go-api", Metadata: map[string]any{"field_names_changed": []string{"widget_settings"}, "request_id_source": "server_operation"}}); err != nil {
+		actor := models.AuditActor{Type: "user", ID: scope.actorID}
+		event := models.AuditEvent{
+			OperationID: op.ID, Scope: "tenant", AccountID: scope.accountID, Action: "widget.settings_updated",
+			EntityType: "widget", EntityID: agentID, Outcome: "success", OccurredAt: time.Now().UTC(),
+			RequestID: op.ID, SourceService: "go-api",
+			Metadata: map[string]any{"field_names_changed": []string{"widget_settings"}, "request_id_source": "server_operation"},
+		}
+		if err := w.audit.WriteInTx(ctx, tx, actor, event); err != nil {
 			return err
 		}
 		op.Result, err = json.Marshal(result)

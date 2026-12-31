@@ -91,7 +91,7 @@ func readSupportMutation(ctx context.Context, tx *sql.Tx, row *sql.Row) (models.
 	}
 }
 
-func scanSupportTicket(row interface{ Scan(...any) error }) (models.SupportTicket, error) {
+func scanSupportTicket(row rowScanner) (models.SupportTicket, error) {
 	var item models.SupportTicket
 	var history []byte
 	err := row.Scan(&item.ID, &item.Category, &item.AgentID, &item.Description, &item.CreatedAt, &history)

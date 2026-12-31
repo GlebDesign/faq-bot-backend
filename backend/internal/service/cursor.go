@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 )
 
 func encodeSignedCursor(key []byte, domain string, page any) (*string, error) {
@@ -38,4 +39,23 @@ func cursorMAC(key []byte, domain string, payload []byte) []byte {
 	_, _ = mac.Write([]byte(domain + "\x00"))
 	_, _ = mac.Write(payload)
 	return mac.Sum(nil)
+}
+
+type accountCursor struct {
+	AccountID string    `json:"account"`
+	ID        string    `json:"id"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+func decodeAccountCursor(key []byte, domain, accountID string, limit int, cursor string) (accountCursor, bool) {
+	if limit < 1 || limit > 100 || len(cursor) > 512 || strings.ContainsAny(cursor, "\r\n") {
+		return accountCursor{}, false
+	}
+	if cursor == "" {
+		return accountCursor{AccountID: accountID}, true
+	}
+	var pos accountCursor
+	ok := decodeSignedCursor(key, domain, cursor, &pos) &&
+		pos.AccountID == accountID && auditUUID.MatchString(pos.ID) && !pos.CreatedAt.IsZero()
+	return pos, ok
 }

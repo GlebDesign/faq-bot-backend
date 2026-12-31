@@ -39,22 +39,12 @@ func NewSupport(pool *sql.DB, store SupportStore, audit AuditWriter, cursorKey [
 
 const supportCursorDomain = "support-tickets-v1"
 
-type supportCursor struct {
-	AccountID string    `json:"account"`
-	ID        string    `json:"id"`
-	CreatedAt time.Time `json:"created_at"`
-}
-
 func (s *Support) List(ctx context.Context, scope Scope, limit int, cursor string) ([]models.SupportTicket, *string, error) {
 	if err := scope.authorizeMember(); err != nil {
 		return nil, nil, err
 	}
-	if limit < 1 || limit > 100 || len(cursor) > 512 || strings.ContainsAny(cursor, "\r\n") {
-		return nil, nil, ErrInvalidSupport
-	}
-	pos := supportCursor{AccountID: scope.accountID}
-	if cursor != "" && (!decodeSignedCursor(s.cursorKey, supportCursorDomain, cursor, &pos) ||
-		pos.AccountID != scope.accountID || !auditUUID.MatchString(pos.ID) || pos.CreatedAt.IsZero()) {
+	pos, ok := decodeAccountCursor(s.cursorKey, supportCursorDomain, scope.accountID, limit, cursor)
+	if !ok {
 		return nil, nil, ErrInvalidSupport
 	}
 	items, err := s.store.List(ctx, scope.accountID, limit+1, pos.ID, pos.CreatedAt)
@@ -88,10 +78,7 @@ func (s *Support) Create(ctx context.Context, scope Scope, key, requestID string
 	hash := sha256.Sum256([]byte(key))
 	operation := newUUID()
 	var out models.SupportTicket
-	err := db.WithTx(ctx, s.pool, func(ctx context.Context, tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, "SET TRANSACTION ISOLATION LEVEL READ COMMITTED"); err != nil {
-			return db.WrapError("set support mutation isolation", err)
-		}
+	err := db.WithReadCommitted(ctx, s.pool, func(ctx context.Context, tx *sql.Tx) error {
 		result, err := s.store.Create(ctx, tx, scope.accountID, scope.actorID, newUUID(), operation, hash[:], in)
 		out = result.Ticket
 		if err != nil || result.Replayed {
@@ -116,10 +103,7 @@ func (s *Support) ChangeStatus(ctx context.Context, scope Scope, id, key, reques
 	}
 	operation := newUUID()
 	var out models.SupportTicket
-	err := db.WithTx(ctx, s.pool, func(ctx context.Context, tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, "SET TRANSACTION ISOLATION LEVEL READ COMMITTED"); err != nil {
-			return db.WrapError("set support mutation isolation", err)
-		}
+	err := db.WithReadCommitted(ctx, s.pool, func(ctx context.Context, tx *sql.Tx) error {
 		result, err := s.store.ChangeStatus(ctx, tx, scope.accountID, scope.actorID, id, operation, keyHash, status)
 		out = result.Ticket
 		if err != nil || result.Replayed {

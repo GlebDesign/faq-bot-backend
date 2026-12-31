@@ -77,3 +77,19 @@ func TestPauseCancelled(t *testing.T) {
 		t.Fatal("pause ignored cancellation")
 	}
 }
+
+func TestDeadDocumentRejectsDuplicateFields(t *testing.T) {
+	const id = "00000000-0000-4000-8000-000000000001"
+	msg := messaging.Message{SchemaVersion: 1, EventType: "document.index", JobID: id, OperationID: id, AccountID: id, AgentID: id, DocumentID: id, DocumentVersion: 1, Attempt: 1, KnowledgeRevision: 1, RequestID: "r", TraceID: "t"}
+	body, err := json.Marshal(msg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := deadDocumentResult(amqp.Delivery{Body: body}); err != nil {
+		t.Fatal(err)
+	}
+	body = append([]byte(`{"attempt":2,`), body[1:]...)
+	if _, err := deadDocumentResult(amqp.Delivery{Body: body}); err != messaging.ErrInvalidResult {
+		t.Fatal("duplicate field accepted")
+	}
+}

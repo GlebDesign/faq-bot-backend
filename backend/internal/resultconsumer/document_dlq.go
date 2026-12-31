@@ -1,12 +1,14 @@
 package resultconsumer
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"time"
 	"unicode/utf8"
 
+	"faqbot/backend/internal/jsonobject"
 	"faqbot/backend/internal/messaging"
 	"faqbot/backend/internal/repository"
 
@@ -14,9 +16,11 @@ import (
 )
 
 func deadDocumentResult(d amqp.Delivery) (messaging.Message, error) {
-	var fields map[string]json.RawMessage
-	if len(d.Body) > 16<<10 || !utf8.Valid(d.Body) || json.Unmarshal(d.Body, &fields) != nil ||
-		fields["status"] != nil || fields["error_code"] != nil {
+	if len(d.Body) > 16<<10 || !utf8.Valid(d.Body) {
+		return messaging.Message{}, messaging.ErrInvalidResult
+	}
+	fields := jsonobject.Decode(json.NewDecoder(bytes.NewReader(d.Body)))
+	if fields == nil || fields["status"] != nil || fields["error_code"] != nil {
 		return messaging.Message{}, messaging.ErrInvalidResult
 	}
 	var event string

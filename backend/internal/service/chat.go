@@ -4,9 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"strings"
 	"time"
-	"unicode/utf8"
 
 	"faqbot/backend/internal/db"
 	"faqbot/backend/internal/models"
@@ -54,28 +52,28 @@ func (c *Chat) generationEnabled() bool {
 	return c.runtime != nil && c.runtime.Generation != nil && c.runtime.Generate != nil
 }
 
-func (c *Chat) GenerateMessage(ctx context.Context, s Scope, agentID, conversationID string, request models.AIRequest) (models.AIRequest, bool, error) {
+func (c *Chat) GenerateMessage(ctx context.Context, s Scope, agentID, conversationID string, request models.AIRequest) (models.AIRequest, error) {
 	if !c.generationEnabled() {
-		return request, false, nil
+		return request, nil
 	}
 	if err := s.authorizeOwnerOrAdmin(); err != nil {
-		return models.AIRequest{}, true, err
+		return models.AIRequest{}, err
 	}
 	request, input, err := c.store.GenerationContext(ctx, s.accountID, s.actorID, agentID, conversationID, request.ID)
 	if err != nil || input == nil {
-		return request, true, err
+		return request, err
 	}
 	return c.executeGeneration(ctx, s.accountID, agentID, conversationID, request, *input)
 }
 
-func (c *Chat) executeGeneration(ctx context.Context, accountID, agentID, conversationID string, request models.AIRequest, input models.ChatGenerationContext) (models.AIRequest, bool, error) {
+func (c *Chat) executeGeneration(ctx context.Context, accountID, agentID, conversationID string, request models.AIRequest, input models.ChatGenerationContext) (models.AIRequest, error) {
 	result, err := c.runtime.Generation.Execute(ctx, accountID, request.ID, c.runtime.Timeout, func(ctx context.Context) (*models.GeneratedAnswer, error) {
 		return c.runtime.Generate(ctx, request.ID, accountID, agentID, conversationID, input)
 	})
 	if result.ID != "" {
 		request = result
 	}
-	return request, true, err
+	return request, err
 }
 
 func (c *Chat) CreateConversation(ctx context.Context, s Scope, agent, key string) (models.Conversation, error) {
@@ -89,7 +87,7 @@ func (c *Chat) CreateConversation(ctx context.Context, s Scope, agent, key strin
 		return models.Conversation{}, ErrInvalidChat
 	}
 	var out models.Conversation
-	err := c.write(ctx, func(ctx context.Context, tx *sql.Tx) error {
+	err := db.WithReadCommitted(ctx, c.pool, func(ctx context.Context, tx *sql.Tx) error {
 		var err error
 		out, err = c.store.CreateConversation(ctx, tx, s.accountID, s.actorID, agent, newUUID(), key)
 		return err
@@ -115,7 +113,7 @@ func (c *Chat) AcceptMessage(ctx context.Context, s Scope, agent, key, conversat
 		IdempotencyKey: key, ConversationID: conversation, MessageID: newUUID(), Message: message,
 	}
 	var out models.AIRequest
-	err := c.write(ctx, func(ctx context.Context, tx *sql.Tx) error {
+	err := db.WithReadCommitted(ctx, c.pool, func(ctx context.Context, tx *sql.Tx) error {
 		var err error
 		out, err = c.store.AcceptMessage(ctx, tx, in, c.generationEnabled())
 		return err
@@ -127,18 +125,7 @@ func (c *Chat) AcceptMessage(ctx context.Context, s Scope, agent, key, conversat
 }
 
 func validChatMessage(message string) bool {
-	const maxRunes = 4000
-	return utf8.ValidString(message) && !strings.ContainsRune(message, 0) &&
-		strings.TrimSpace(message) != "" && utf8.RuneCountInString(message) <= maxRunes
-}
-
-func (c *Chat) write(ctx context.Context, fn func(context.Context, *sql.Tx) error) error {
-	return db.WithTx(ctx, c.pool, func(ctx context.Context, tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, "SET TRANSACTION ISOLATION LEVEL READ COMMITTED"); err != nil {
-			return db.WrapError("set chat isolation", err)
-		}
-		return fn(ctx, tx)
-	})
+	return validRequiredText(message, 4000)
 }
 
 func (c *Chat) ListConversations(ctx context.Context, s Scope, agent string, limit int, cursor string) ([]models.Conversation, *string, error) {

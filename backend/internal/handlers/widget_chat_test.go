@@ -129,7 +129,7 @@ func TestPublicationAndWidgetChatSQL(t *testing.T) {
 	expectAgentStatus(t, send(first, testWidgetOrigin, "question", message(first, "Другой текст")), http.StatusConflict)
 	sessions := service.NewWidgetSessions(f.pool, repository.NewWidgetSessions(f.pool))
 	withoutAI := *f
-	withoutAI.server = httptest.NewServer(NewHandler(&Health{}, NewWidgetSessionHandler(sessions),
+	withoutAI.server = httptest.NewServer(NewHandler(&Health{}, NewWidgetSessionHandler(sessions, agentOrigin),
 		NewWidgetChatHandler(sessions, service.NewChat(f.pool, repository.NewChat(f.pool), agentCursorKey))))
 	t.Cleanup(withoutAI.server.Close)
 	offlineReplay := withoutAI.request(t, agentClient{}, http.MethodPost, widgetMessagesPath, payload, "question", "", auth(first, testWidgetOrigin))

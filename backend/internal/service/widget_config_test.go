@@ -1,6 +1,7 @@
 package service
 
 import (
+	"strings"
 	"testing"
 
 	"faqbot/backend/internal/models"
@@ -26,10 +27,21 @@ func TestValidWidgetConfig(t *testing.T) {
 	if !validWidgetConfig(cfg) {
 		t.Fatal("valid avatar id was rejected")
 	}
+	asset = strings.Repeat("x", 80)
+	cfg.ButtonLabel = strings.Repeat("я", 40)
+	if !validWidgetConfig(cfg) {
+		t.Fatal("valid avatar and label at length limits rejected")
+	}
 	cases := []struct {
 		name string
 		edit func()
 	}{
+		{"long avatar", func() { asset = strings.Repeat("x", 81); cfg.AvatarAssetID = &asset }},
+		{"non-ASCII avatar", func() { asset = "aя"; cfg.AvatarAssetID = &asset }},
+		{"long label", func() { cfg.ButtonLabel = strings.Repeat("я", 41) }},
+		{"blank greeting", func() { cfg.Greeting = "\u2003" }},
+		{"embedded NUL", func() { cfg.Placeholder = "a\x00b" }},
+		{"nonhex color", func() { cfg.TextColor = "#12345g" }},
 		{"unknown schema", func() { cfg.SchemaVersion = 2 }},
 		{"invalid color", func() { cfg.PrimaryColor = "red" }},
 		{"font size below range", func() { cfg.FontSize = 11 }},

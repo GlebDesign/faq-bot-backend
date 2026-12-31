@@ -115,3 +115,28 @@ func TestDecodeResultRejectsMalformed(t *testing.T) {
 		}
 	}
 }
+
+func TestAmbiguousResult(t *testing.T) {
+	const id = "00000000-0000-4000-8000-000000000001"
+	msg := Message{SchemaVersion: 1, EventType: "coverage.run.completed", Status: "completed", JobID: id, OperationID: id, AccountID: id, AgentID: id, CoverageRunID: id, Attempt: 1, KnowledgeRevision: 1, RequestID: "r", TraceID: "t", Results: []CoverageResult{{Question: "q", Answer: "a"}}}
+	body, err := json.Marshal(msg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := DecodeResult(body, msg.EventType, "jobs.completed"); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ name, old, new string }{
+		{"duplicate", `"attempt":1`, `"attempt":2,"attempt":1`},
+		{"nested", `"answer":"a"`, `"answer":"b","\u0061nswer":"a"`},
+		{"wrong case", `"answer":`, `"Answer":`},
+		{"different counts", `"results":`, `"results":[],"Results":`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := bytes.Replace(body, []byte(tc.old), []byte(tc.new), 1)
+			if _, err := DecodeResult(raw, msg.EventType, "jobs.completed"); err != ErrInvalidResult {
+				t.Fatalf("got %v", err)
+			}
+		})
+	}
+}

@@ -110,7 +110,14 @@ func newAgentFixtureWithChat(t *testing.T, newChat func(*sql.DB) *service.Chat) 
 	widgetSessions := service.NewWidgetSessions(pool, repository.NewWidgetSessions(pool))
 	packages := NewPackageHandler(f.auth, service.NewPackages(pool, repository.NewPackages(pool), repository.NewQuota(pool), f.audit, agentCursorKey), agentOrigin)
 	auditRead := NewAuditHandler(f.auth, service.NewAuditRead(pool, repository.NewAuditReader(pool), f.audit, agentCursorKey), agentOrigin)
-	f.server = httptest.NewServer(NewHandler(&Health{}, NewAuthHandler(f.auth, agentOrigin, true), NewAgentHandler(f.auth, f.agents, agentOrigin), NewWidgetConfigHandler(f.auth, widgetConfigs, agentOrigin), chat, packages, auditRead, NewWidgetSessionHandler(widgetSessions), NewWidgetChatHandler(widgetSessions, chatService)))
+	support := NewSupportHandler(f.auth, service.NewSupport(pool, repository.NewSupport(pool), f.audit, agentCursorKey), agentOrigin)
+	f.server = httptest.NewServer(NewHandler(&Health{}, support,
+		&PlatformHandler{Sessions: f.auth, Origin: agentOrigin, Platform: service.Platform{Store: repository.Platform{Pool: pool}, CursorKey: agentCursorKey}},
+		&InstallationHandler{Sessions: f.auth, Origin: agentOrigin, Settings: service.Installation{Pool: pool, Store: f.store, Audit: f.audit}},
+		NewAuthHandler(f.auth, agentOrigin, true), NewAgentHandler(f.auth, f.agents, agentOrigin),
+		NewWidgetConfigHandler(f.auth, widgetConfigs, agentOrigin), chat, packages, auditRead,
+		NewWidgetSessionHandler(widgetSessions, agentOrigin), NewWidgetChatHandler(widgetSessions, chatService),
+	))
 	t.Cleanup(f.server.Close)
 	return f
 }
@@ -825,5 +832,64 @@ func TestAgentPublishedCRUDStateSQL(t *testing.T) {
 	var deleted bool
 	if err := f.pool.QueryRow("SELECT status,deleted_at IS NOT NULL FROM agents WHERE id=$1", id).Scan(&status, &deleted); err != nil || status != "deleted" || !deleted {
 		t.Fatal("published agent not tombstoned")
+	}
+}
+
+type cabinetSessionStub struct{}
+
+func (cabinetSessionStub) Scope(_ context.Context, token string) (service.Scope, string, error) {
+	if token != "test-session" {
+		return service.Scope{}, "", service.ErrUnauthorized
+	}
+	return service.Scope{}, "test-csrf", nil
+}
+
+func TestCabinetDuplicateMutationHeaders(t *testing.T) {
+	sessions := cabinetSessionStub{}
+	handler := NewHandler(&Health{}, NewAgentHandler(sessions, nil, agentOrigin),
+		NewWidgetConfigHandler(sessions, nil, agentOrigin), NewChatHandler(sessions, nil, agentOrigin))
+	id := "00000000-0000-4000-8000-000000000001"
+	for _, tc := range []struct {
+		path string
+		want int
+	}{
+		{"/api/v1/agents", 400},
+		{"/api/v1/agents/" + id + "/widget-settings/reset", 400},
+		{"/api/v1/agents/" + id + "/conversations", 403},
+	} {
+		for _, header := range []string{"Origin", "X-CSRF-Token"} {
+			var body io.Reader
+			if tc.path == "/api/v1/agents" {
+				body = strings.NewReader(agentBody)
+			}
+			req := httptest.NewRequest("POST", tc.path, body)
+			req.AddCookie(&http.Cookie{Name: "faqbot_session", Value: "test-session"})
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Origin", agentOrigin)
+			req.Header.Set("X-CSRF-Token", "test-csrf")
+			req.Header.Set("Idempotency-Key", "duplicate-headers")
+			req.Header.Set("If-Match", `"1"`)
+			req.Header.Add(header, "another")
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			if rec.Code != tc.want {
+				t.Errorf("%s duplicate %s: got %d, want %d", tc.path, header, rec.Code, tc.want)
+			}
+		}
+	}
+}
+
+func TestDuplicateReadOrigin(t *testing.T) {
+	sessions := cabinetSessionStub{}
+	h := NewHandler(&Health{}, NewAgentHandler(sessions, nil, agentOrigin), NewWidgetConfigHandler(sessions, nil, agentOrigin))
+	for _, path := range []string{"/api/v1/agents", "/api/v1/agents/1/widget-settings"} {
+		r := httptest.NewRequest("GET", path, nil)
+		r.Header.Add("Origin", agentOrigin)
+		r.Header.Add("Origin", "https://other.invalid")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != 403 {
+			t.Errorf("%s returned %d, want 403 before session lookup", path, w.Code)
+		}
 	}
 }

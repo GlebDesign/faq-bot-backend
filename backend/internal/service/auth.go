@@ -81,19 +81,19 @@ func (a *Auth) Session(ctx context.Context, token string) (models.Session, error
 	return s, nil
 }
 
-func (a *Auth) validate(ctx context.Context, token, csrf string) (models.Session, error) {
+func (a *Auth) validate(ctx context.Context, token, csrf string) error {
 	s, err := a.Session(ctx, token)
 	if err != nil {
-		return models.Session{}, err
+		return err
 	}
 	if csrf == "" || subtle.ConstantTimeCompare([]byte(s.CSRF), []byte(csrf)) != 1 {
-		return models.Session{}, ErrForbidden
+		return ErrForbidden
 	}
-	return s, nil
+	return nil
 }
 
 func (a *Auth) Authenticate(ctx context.Context, oldToken, csrf, email, password string, register bool) (models.Session, error) {
-	if _, err := a.validate(ctx, oldToken, csrf); err != nil {
+	if err := a.validate(ctx, oldToken, csrf); err != nil {
 		return models.Session{}, err
 	}
 	subject, err := a.provider.Authenticate(ctx, email, password, register)
@@ -111,7 +111,7 @@ func (a *Auth) Authenticate(ctx context.Context, oldToken, csrf, email, password
 }
 
 func (a *Auth) Logout(ctx context.Context, token, csrf string) error {
-	if _, err := a.validate(ctx, token, csrf); err != nil {
+	if err := a.validate(ctx, token, csrf); err != nil {
 		return err
 	}
 	return a.store.RevokeSession(ctx, sessionHash(token), time.Now().UTC())
