@@ -5,9 +5,11 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"faqbot/backend/internal/service"
 )
@@ -100,10 +102,22 @@ func (h *DocumentHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "create":
 		h.create(w, r, scope, agent, key)
 	case "upload":
+		controller := http.NewResponseController(w)
+		now := time.Now()
+		if err := controller.SetReadDeadline(now.Add(90 * time.Second)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+			h.writeError(w, service.ErrDocumentUnavailable)
+			return
+		}
+		if err := controller.SetWriteDeadline(now.Add(115 * time.Second)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+			h.writeError(w, service.ErrDocumentUnavailable)
+			return
+		}
 		r.Body = http.MaxBytesReader(w, r.Body, service.DocumentUploadLimit+(64<<10))
 		if err := r.ParseMultipartForm(1 << 20); err != nil {
 			var tooLarge *http.MaxBytesError
-			if errors.As(err, &tooLarge) {
+			if errors.Is(err, os.ErrDeadlineExceeded) {
+				writeError(w, http.StatusRequestTimeout, "upload_timeout", "Истекло время загрузки файла")
+			} else if errors.As(err, &tooLarge) {
 				h.writeError(w, service.ErrUploadTooLarge)
 			} else {
 				h.writeError(w, service.ErrInvalidDocument)
