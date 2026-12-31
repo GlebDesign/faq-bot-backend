@@ -21,6 +21,7 @@ type Config struct {
 	SupabaseURL             string
 	SupabaseKey             string
 	AuthOrigin              string
+	WidgetFrameOrigin       string
 	AuthAllowInsecureHTTP   bool
 	DatabaseURL             string
 	MigrationsPath          string
@@ -160,6 +161,10 @@ func Load() (Config, error) {
 	c.SupabaseURL, urlSet = os.LookupEnv("SUPABASE_URL")
 	c.SupabaseKey, keySet = os.LookupEnv("SUPABASE_KEY")
 	c.AuthOrigin, originSet = os.LookupEnv("AUTH_ORIGIN")
+	c.WidgetFrameOrigin = os.Getenv("WIDGET_FRAME_ORIGIN")
+	if c.WidgetFrameOrigin == "" {
+		c.WidgetFrameOrigin = c.AuthOrigin
+	}
 	c.AgentCursorKey = []byte(os.Getenv("AGENT_CURSOR_KEY"))
 	raw, insecureSet := os.LookupEnv("AUTH_ALLOW_INSECURE_HTTP")
 	if insecureSet {
@@ -184,7 +189,7 @@ func Load() (Config, error) {
 	for _, item := range []struct {
 		key, value string
 		origin     bool
-	}{{"SUPABASE_URL", c.SupabaseURL, false}, {"AUTH_ORIGIN", c.AuthOrigin, true}} {
+	}{{"SUPABASE_URL", c.SupabaseURL, false}, {"AUTH_ORIGIN", c.AuthOrigin, true}, {"WIDGET_FRAME_ORIGIN", c.WidgetFrameOrigin, true}} {
 		u, parseErr := url.Parse(item.value)
 		if parseErr != nil || u.Host == "" || u.Hostname() == "" || u.User != nil || u.ForceQuery || u.RawQuery != "" || strings.Contains(item.value, "#") || (u.Path != "" && u.Path != "/") || (item.origin && u.Path != "") {
 			return Config{}, errors.New(item.key + " must be an origin URL without credentials, path, query or fragment")

@@ -159,10 +159,11 @@ func run(logger *slog.Logger) (err error) {
 		support := handlers.NewSupportHandler(authService, service.NewSupport(pool, repository.NewSupport(pool), audit, cfg.AgentCursorKey), cfg.AuthOrigin)
 		widgetStore := repository.NewWidgetSessions(pool)
 		widgetService := service.NewWidgetSessions(pool, widgetStore)
-		widgetSessions := handlers.NewWidgetSessionHandler(widgetService)
+		widgetSessions := handlers.NewWidgetSessionHandler(widgetService, cfg.WidgetFrameOrigin)
 		widgetChat := handlers.NewWidgetChatHandler(widgetService, chatService)
 		visitorContacts := handlers.NewVisitorContactHandler(authService, service.NewVisitorContacts(pool, repository.NewVisitorContacts(pool), audit, cfg.AgentCursorKey), cfg.AuthOrigin, widgetService)
 		endpoints = []http.Handler{
+			&handlers.InstallationHandler{Sessions: authService, Origin: cfg.AuthOrigin, Settings: service.Installation{Pool: pool, Store: agentStore, Audit: audit}},
 			auth, agents, documents, widgetConfigs, chat, packages, auditEvents,
 			support, visitorContacts, widgetSessions, widgetChat,
 		}

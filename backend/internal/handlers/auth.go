@@ -25,7 +25,7 @@ type AuthService interface {
 	Logout(context.Context, string, string) error
 }
 
-type authAttempts struct {
+type requestAttempts struct {
 	since time.Time
 	count int
 }
@@ -34,15 +34,19 @@ type AuthHandler struct {
 	auth     AuthService
 	origin   string
 	insecure bool
+	requestLimiter
+}
+
+type requestLimiter struct {
 	mu       sync.Mutex
-	attempts map[string]authAttempts
+	attempts map[string]requestAttempts
 }
 
 func NewAuthHandler(auth AuthService, origin string, insecureDevelopment bool) *AuthHandler {
-	return &AuthHandler{auth: auth, origin: origin, insecure: insecureDevelopment && strings.HasPrefix(origin, "http://"), attempts: make(map[string]authAttempts)}
+	return &AuthHandler{auth: auth, origin: origin, insecure: insecureDevelopment && strings.HasPrefix(origin, "http://")}
 }
 
-func (a *AuthHandler) allow(r *http.Request, limit int) bool {
+func (a *requestLimiter) allow(r *http.Request, limit int) bool {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		host = r.RemoteAddr
@@ -51,6 +55,9 @@ func (a *AuthHandler) allow(r *http.Request, limit int) bool {
 	now := time.Now()
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if a.attempts == nil {
+		a.attempts = make(map[string]requestAttempts)
+	}
 	for key, entry := range a.attempts {
 		if now.Sub(entry.since) >= time.Minute {
 			delete(a.attempts, key)
@@ -177,7 +184,7 @@ func (a *AuthHandler) writeSession(w http.ResponseWriter, status int, s models.S
 	writeJSON(w, status, dto.AuthSession{Identity: dto.AuthIdentity{UserID: i.UserID, AccountID: i.AccountID, Role: i.Role, AuditRead: i.AuditRead}, ExpiresAt: s.ExpiresAt, CSRFToken: s.CSRF})
 }
 
-func (a *AuthHandler) rateLimit(w http.ResponseWriter) {
+func (a *requestLimiter) rateLimit(w http.ResponseWriter) {
 	w.Header().Set("Retry-After", "60")
 	writeError(w, http.StatusTooManyRequests, "rate_limited", "Слишком много запросов")
 }

@@ -35,7 +35,8 @@ type auditAction struct {
 }
 
 var auditActions = map[string]auditAction{
-	"auth.login_succeeded": {"auth", "success"}, "auth.login_failed": {"auth", "failure"},
+	"account.company_updated": {"account", "success"},
+	"auth.login_succeeded":    {"auth", "success"}, "auth.login_failed": {"auth", "failure"},
 	"auth.access_denied": {"auth", "denied"},
 	"member.added":       {"member", "success"}, "member.role_changed": {"member", "success"}, "member.removed": {"member", "success"},
 	"agent.created": {"agent", "success"}, "agent.updated": {"agent", "success"}, "agent.deleted": {"agent", "success"},

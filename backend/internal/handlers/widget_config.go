@@ -44,29 +44,29 @@ func (h *WidgetConfigHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 	mutation := r.Method != http.MethodGet
 	scope, err := sessionScope(r, h.sessions, h.origin, mutation)
 	if err != nil {
-		h.writeError(w, err)
+		writeSettingsError(w, err)
 		return
 	}
 	if r.URL.RawQuery != "" {
-		h.writeError(w, service.ErrInvalidWidgetConfig)
+		writeSettingsError(w, service.ErrInvalidWidgetConfig)
 		return
 	}
 	if !mutation {
 		out, err := h.configs.Get(r.Context(), scope, id)
 		if err != nil {
-			h.writeError(w, err)
+			writeSettingsError(w, err)
 			return
 		}
 		h.writeSettings(w, out)
 		return
 	}
 	if !singleMutationHeaders(r) || len(r.Header.Values("If-Match")) != 1 {
-		h.writeError(w, service.ErrInvalidWidgetConfig)
+		writeSettingsError(w, service.ErrInvalidWidgetConfig)
 		return
 	}
 	revision, ok := parseRevision(r.Header.Get("If-Match"))
 	if !ok {
-		h.writeError(w, service.ErrInvalidWidgetConfig)
+		writeSettingsError(w, service.ErrInvalidWidgetConfig)
 		return
 	}
 	var config models.WidgetConfig
@@ -81,12 +81,12 @@ func (h *WidgetConfigHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 	if err != nil {
-		h.writeError(w, err)
+		writeSettingsError(w, err)
 		return
 	}
 	out, err := h.configs.Mutate(r.Context(), scope, id, operation, r.Header.Get("Idempotency-Key"), revision, config)
 	if err != nil {
-		h.writeError(w, err)
+		writeSettingsError(w, err)
 		return
 	}
 	h.writeSettings(w, out)
@@ -121,7 +121,7 @@ func (h *WidgetConfigHandler) writeSettings(w http.ResponseWriter, out models.Wi
 	writeJSON(w, 200, out)
 }
 
-func (h *WidgetConfigHandler) writeError(w http.ResponseWriter, err error) {
+func writeSettingsError(w http.ResponseWriter, err error) {
 	status, code, message := 500, "internal_error", "Внутренняя ошибка"
 	switch {
 	case errors.Is(err, service.ErrUnauthorized):

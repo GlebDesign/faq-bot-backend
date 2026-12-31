@@ -110,7 +110,13 @@ func newAgentFixtureWithChat(t *testing.T, newChat func(*sql.DB) *service.Chat) 
 	widgetSessions := service.NewWidgetSessions(pool, repository.NewWidgetSessions(pool))
 	packages := NewPackageHandler(f.auth, service.NewPackages(pool, repository.NewPackages(pool), repository.NewQuota(pool), f.audit, agentCursorKey), agentOrigin)
 	auditRead := NewAuditHandler(f.auth, service.NewAuditRead(pool, repository.NewAuditReader(pool), f.audit, agentCursorKey), agentOrigin)
-	f.server = httptest.NewServer(NewHandler(&Health{}, NewAuthHandler(f.auth, agentOrigin, true), NewAgentHandler(f.auth, f.agents, agentOrigin), NewWidgetConfigHandler(f.auth, widgetConfigs, agentOrigin), chat, packages, auditRead, NewWidgetSessionHandler(widgetSessions), NewWidgetChatHandler(widgetSessions, chatService)))
+	support := NewSupportHandler(f.auth, service.NewSupport(pool, repository.NewSupport(pool), f.audit, agentCursorKey), agentOrigin)
+	f.server = httptest.NewServer(NewHandler(&Health{}, support,
+		&InstallationHandler{Sessions: f.auth, Origin: agentOrigin, Settings: service.Installation{Pool: pool, Store: f.store, Audit: f.audit}},
+		NewAuthHandler(f.auth, agentOrigin, true), NewAgentHandler(f.auth, f.agents, agentOrigin),
+		NewWidgetConfigHandler(f.auth, widgetConfigs, agentOrigin), chat, packages, auditRead,
+		NewWidgetSessionHandler(widgetSessions, agentOrigin), NewWidgetChatHandler(widgetSessions, chatService),
+	))
 	t.Cleanup(f.server.Close)
 	return f
 }

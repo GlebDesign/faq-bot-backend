@@ -27,6 +27,11 @@ func NewHandler(health *Health, endpoints ...http.Handler) http.Handler {
 	var publicContacts *VisitorContactHandler
 	for _, endpoint := range endpoints {
 		switch h := endpoint.(type) {
+		case *InstallationHandler:
+			if h != nil {
+				mux.Handle(accountSettings, h)
+				mux.Handle(agentOrigins, h)
+			}
 		case *AuthHandler:
 			if h != nil {
 				mux.Handle("/api/v1/auth/", h)
@@ -90,6 +95,8 @@ func NewHandler(health *Health, endpoints ...http.Handler) http.Handler {
 		}
 	}
 	if widgetSessions != nil {
+		mux.Handle(embedTickets, widgetSessions.cors(widgetSessions, false))
+		mux.Handle(embedSessions, widgetSessions)
 		mux.Handle(widgetSessionsPath, widgetSessions.cors(widgetSessions, false))
 	}
 	if widgetChat != nil && widgetSessions != nil {
