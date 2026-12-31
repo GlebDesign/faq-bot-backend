@@ -163,6 +163,7 @@ func run(logger *slog.Logger) (err error) {
 		widgetChat := handlers.NewWidgetChatHandler(widgetService, chatService)
 		visitorContacts := handlers.NewVisitorContactHandler(authService, service.NewVisitorContacts(pool, repository.NewVisitorContacts(pool), audit, cfg.AgentCursorKey), cfg.AuthOrigin, widgetService)
 		endpoints = []http.Handler{
+			&handlers.PlatformHandler{Sessions: authService, Origin: cfg.AuthOrigin, Platform: service.Platform{Store: repository.Platform{Pool: pool}, CursorKey: cfg.AgentCursorKey}},
 			&handlers.InstallationHandler{Sessions: authService, Origin: cfg.AuthOrigin, Settings: service.Installation{Pool: pool, Store: agentStore, Audit: audit}},
 			auth, agents, documents, widgetConfigs, chat, packages, auditEvents,
 			support, visitorContacts, widgetSessions, widgetChat,

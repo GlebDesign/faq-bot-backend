@@ -60,6 +60,67 @@ func TestInstallationSQL(t *testing.T) {
 	call(owner, "POST", path, `{"origin":"http://127.0.0.1:5173"}`, 200)
 }
 
+func TestPlatformInboxSQL(t *testing.T) {
+	f := newAgentFixture(t)
+	seedPackages(t, f)
+	user := f.login(t, "user@example.org")
+	op := f.login(t, "operator@example.org")
+	const p = "/api/v1/platform/package-requests"
+	const s = "/api/v1/platform/support/tickets"
+	get := func(path string, status int) agentResponse {
+		r := f.request(t, op, "GET", path, "", "", "", nil)
+		expectAgentStatus(t, r, status)
+		return r
+	}
+	get(p, 403)
+	packageExec(t, f, "INSERT INTO platform_package_managers(user_id) VALUES($1)", op.identity.UserID)
+	get(s, 403)
+	if r := decodeAgentResponse[models.PlatformPermissions](t, get(platformPermissions, 200)); !r.Packages || r.Support {
+		t.Fatal("incorrect package permissions")
+	}
+	for _, key := range []string{"a", "b"} {
+		expectAgentStatus(t, f.request(t, user, "POST", requestsRoute, packageBody, key, "", nil), 201)
+	}
+	type page struct {
+		Items []struct{ ID string }
+		Next  string `json:"next_cursor"`
+	}
+	first := decodeAgentResponse[page](t, get(p+"?limit=1&status=pending", 200))
+	if len(first.Items) != 1 || first.Next == "" {
+		t.Fatal("missing page")
+	}
+	second := decodeAgentResponse[page](t, get(p+"?status=pending&cursor="+first.Next, 200))
+	if len(second.Items) != 1 || first.Items[0] == second.Items[0] {
+		t.Fatal("bad cursor")
+	}
+	get(p+"?cursor="+first.Next, 400)
+	get(p+"?status=open", 400)
+	get(p+"?limit=101", 400)
+	if len(decodeAgentResponse[page](t, get(p+"?id="+first.Items[0].ID, 200)).Items) != 1 {
+		t.Fatal("id filter")
+	}
+	packageExec(t, f, "INSERT INTO platform_support_operators(user_id) VALUES($1)", op.identity.UserID)
+	expectAgentStatus(t, f.request(t, user, "POST", supportTicketsPath, supportCreateBody, "support", "", nil), 201)
+	pageSupport := decodeAgentResponse[models.PlatformPage](t, get(s+"?status=open", 200))
+	if len(pageSupport.Items) != 1 || pageSupport.Items[0].Description != supportDescription || pageSupport.Items[0].AccountID != user.identity.AccountID {
+		t.Fatal("missing ticket details")
+	}
+	expectAgentStatus(t, f.request(t, op, "PATCH", s+"/"+pageSupport.Items[0].ID, `{"status":"in_progress"}`, "change", "", nil), 200)
+	if len(decodeAgentResponse[page](t, get(s+"?status=open", 200)).Items) != 0 || len(decodeAgentResponse[page](t, get(s+"?status=in_progress", 200)).Items) != 1 {
+		t.Fatal("stale ticket status")
+	}
+	get(s+"?status=resolved&status=open", 400)
+	roles := decodeAgentResponse[models.PlatformPermissions](t, get("/api/v1/platform/permissions", 200))
+	if !roles.Packages || !roles.Support {
+		t.Fatal("unexpected permissions")
+	}
+	packageExec(t, f, "DELETE FROM platform_package_managers WHERE user_id=$1", op.identity.UserID)
+	get(p, 403)
+	if r := decodeAgentResponse[models.PlatformPermissions](t, get(platformPermissions, 200)); r.Packages || !r.Support {
+		t.Fatal("incorrect support permissions")
+	}
+}
+
 type deadlineWriter struct {
 	*httptest.ResponseRecorder
 	read, write time.Time

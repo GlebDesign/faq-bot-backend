@@ -169,6 +169,7 @@ func TestSupportRestrictedSQLRole(t *testing.T) {
 		"GRANT SELECT, INSERT, UPDATE, DELETE ON sessions",
 		"GRANT SELECT, INSERT ON audit_events",
 		"GRANT SELECT ON support_tickets",
+		"GRANT EXECUTE ON FUNCTION platform_permissions(uuid)",
 		"GRANT SELECT (ticket_id, position, status, changed_at) ON support_ticket_history",
 		"GRANT EXECUTE ON FUNCTION " + supportCreateSignature + ", " + supportPatchSignature,
 	} {
@@ -181,6 +182,10 @@ func TestSupportRestrictedSQLRole(t *testing.T) {
 		t.Fatalf("operator without support grant: %s %v", result, db.WrapError("call restricted support transition", err))
 	}
 	quotaExec(t, pool, "INSERT INTO platform_support_operators(user_id) VALUES ($1)", operator.UserID)
+	platform := repository.Platform{Pool: limited}
+	if items, err := platform.Inbox(t.Context(), operator.UserID, models.PlatformQuery{Support: true, Limit: 5}); err != nil || len(items) != 1 {
+		t.Fatal("read restricted queue", err)
+	}
 	store := repository.NewSupport(limited)
 	err = db.WithTx(t.Context(), limited, func(ctx context.Context, tx *sql.Tx) error {
 		out, err := store.ChangeStatus(ctx, tx, operator.AccountID, operator.UserID, id, chatID(984),

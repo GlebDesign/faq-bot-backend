@@ -112,6 +112,7 @@ func newAgentFixtureWithChat(t *testing.T, newChat func(*sql.DB) *service.Chat) 
 	auditRead := NewAuditHandler(f.auth, service.NewAuditRead(pool, repository.NewAuditReader(pool), f.audit, agentCursorKey), agentOrigin)
 	support := NewSupportHandler(f.auth, service.NewSupport(pool, repository.NewSupport(pool), f.audit, agentCursorKey), agentOrigin)
 	f.server = httptest.NewServer(NewHandler(&Health{}, support,
+		&PlatformHandler{Sessions: f.auth, Origin: agentOrigin, Platform: service.Platform{Store: repository.Platform{Pool: pool}, CursorKey: agentCursorKey}},
 		&InstallationHandler{Sessions: f.auth, Origin: agentOrigin, Settings: service.Installation{Pool: pool, Store: f.store, Audit: f.audit}},
 		NewAuthHandler(f.auth, agentOrigin, true), NewAgentHandler(f.auth, f.agents, agentOrigin),
 		NewWidgetConfigHandler(f.auth, widgetConfigs, agentOrigin), chat, packages, auditRead,

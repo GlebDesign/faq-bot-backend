@@ -27,6 +27,12 @@ func NewHandler(health *Health, endpoints ...http.Handler) http.Handler {
 	var publicContacts *VisitorContactHandler
 	for _, endpoint := range endpoints {
 		switch h := endpoint.(type) {
+		case *PlatformHandler:
+			if h != nil {
+				mux.Handle(platformPermissions, h)
+				mux.Handle(platformPackages, h)
+				mux.Handle(platformSupport, h)
+			}
 		case *InstallationHandler:
 			if h != nil {
 				mux.Handle(accountSettings, h)
