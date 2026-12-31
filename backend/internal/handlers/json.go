@@ -3,18 +3,18 @@ package handlers
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"io"
 	"mime"
 	"net/http"
-	"slices"
 	"strconv"
 	"unicode/utf8"
+
+	"faqbot/backend/internal/jsonobject"
 )
 
 func readJSONObject(w http.ResponseWriter, r *http.Request, maxBytes int64) map[string]json.RawMessage {
 	raw := readJSONBody(w, r, maxBytes)
-	return decodeJSONObject(json.NewDecoder(bytes.NewReader(raw)))
+	return jsonobject.Decode(json.NewDecoder(bytes.NewReader(raw)))
 }
 
 func readJSONBody(w http.ResponseWriter, r *http.Request, maxBytes int64) []byte {
@@ -27,32 +27,6 @@ func readJSONBody(w http.ResponseWriter, r *http.Request, maxBytes int64) []byte
 		return nil
 	}
 	return raw
-}
-
-func decodeJSONObject(dec *json.Decoder, allowed ...string) map[string]json.RawMessage {
-	if token, err := dec.Token(); err != nil || token != json.Delim('{') {
-		return nil
-	}
-	fields := make(map[string]json.RawMessage)
-	for dec.More() {
-		token, err := dec.Token()
-		key, ok := token.(string)
-		if err != nil || !ok || fields[key] != nil || (len(allowed) != 0 && !slices.Contains(allowed, key)) {
-			return nil
-		}
-		var value json.RawMessage
-		if err := dec.Decode(&value); err != nil {
-			return nil
-		}
-		fields[key] = value
-	}
-	if token, err := dec.Token(); err != nil || token != json.Delim('}') {
-		return nil
-	}
-	if err := dec.Decode(new(any)); !errors.Is(err, io.EOF) {
-		return nil
-	}
-	return fields
 }
 
 func decodeString(raw json.RawMessage, dst *string) bool {

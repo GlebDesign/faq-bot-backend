@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"faqbot/backend/internal/jsonobject"
 	"faqbot/backend/internal/models"
 	"faqbot/backend/internal/service"
 )
@@ -100,7 +101,7 @@ func decodeWidgetConfig(w http.ResponseWriter, r *http.Request) (models.WidgetCo
 		"font_family", "font_size", "radius", "button_shape", "position",
 		"offset_x", "offset_y", "icon_id", "placeholder", "button_label",
 	}
-	fields := decodeJSONObject(json.NewDecoder(bytes.NewReader(raw)), required...)
+	fields := jsonobject.Decode(json.NewDecoder(bytes.NewReader(raw)), required...)
 	if len(fields) != len(required) {
 		return out, service.ErrInvalidWidgetConfig
 	}

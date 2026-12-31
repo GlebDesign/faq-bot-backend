@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"faqbot/backend/internal/handlers/dto"
+	"faqbot/backend/internal/jsonobject"
 	"faqbot/backend/internal/models"
 	"faqbot/backend/internal/service"
 )
@@ -90,7 +91,7 @@ func decodePackageDecision(w http.ResponseWriter, r *http.Request) models.Packag
 	if err != nil || media != "application/json" {
 		return models.PackageDecision{}
 	}
-	fields := decodeJSONObject(json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)))
+	fields := jsonobject.Decode(json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)))
 	if len(fields) != 2 {
 		return models.PackageDecision{}
 	}
@@ -98,7 +99,7 @@ func decodePackageDecision(w http.ResponseWriter, r *http.Request) models.Packag
 	case "rejected":
 		return models.PackageDecision{Status: "rejected", Reason: packageDecisionString(fields["reason"])}
 	case "approved":
-		basis := decodeJSONObject(json.NewDecoder(bytes.NewReader(fields["basis"])))
+		basis := jsonobject.Decode(json.NewDecoder(bytes.NewReader(fields["basis"])))
 		switch packageDecisionString(basis["kind"]) {
 		case "external_order":
 			if len(basis) == 2 {

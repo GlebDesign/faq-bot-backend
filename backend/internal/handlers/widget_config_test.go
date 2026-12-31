@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"faqbot/backend/internal/db"
+	"faqbot/backend/internal/jsonobject"
 	"faqbot/backend/internal/models"
 	"faqbot/backend/internal/repository"
 	"faqbot/backend/internal/service"
@@ -277,7 +278,7 @@ func TestWidgetConfigAuditFailureRollsBackSQL(t *testing.T) {
 
 func TestUnknownWidgetFieldStopsBeforeValue(t *testing.T) {
 	dec := json.NewDecoder(strings.NewReader(`{"extra":"` + strings.Repeat("x", 16000) + `"}`))
-	if decodeJSONObject(dec, "name") != nil || dec.InputOffset() > int64(len(`{"extra"`)) {
+	if jsonobject.Decode(dec, "name") != nil || dec.InputOffset() > int64(len(`{"extra"`)) {
 		t.Fatal("unknown field value was decoded")
 	}
 }

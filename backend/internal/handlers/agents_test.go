@@ -871,3 +871,18 @@ func TestCabinetDuplicateMutationHeaders(t *testing.T) {
 		}
 	}
 }
+
+func TestDuplicateReadOrigin(t *testing.T) {
+	sessions := cabinetSessionStub{}
+	h := NewHandler(&Health{}, NewAgentHandler(sessions, nil, agentOrigin), NewWidgetConfigHandler(sessions, nil, agentOrigin))
+	for _, path := range []string{"/api/v1/agents", "/api/v1/agents/1/widget-settings"} {
+		r := httptest.NewRequest("GET", path, nil)
+		r.Header.Add("Origin", agentOrigin)
+		r.Header.Add("Origin", "https://other.invalid")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != 403 {
+			t.Errorf("%s returned %d, want 403 before session lookup", path, w.Code)
+		}
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"regexp"
+	"strings"
 	"time"
 
 	"faqbot/backend/internal/db"
@@ -91,7 +92,7 @@ const (
 )
 
 func (p *Packages) position(accountID, domain string, limit int, cursor string) (accountCursor, error) {
-	if limit < 1 || limit > 100 || len(cursor) > 512 {
+	if limit < 1 || limit > 100 || len(cursor) > 512 || strings.ContainsAny(cursor, "\r\n") {
 		return accountCursor{}, ErrInvalidPackage
 	}
 	if cursor == "" {

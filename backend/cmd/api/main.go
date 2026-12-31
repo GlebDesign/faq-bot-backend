@@ -69,20 +69,23 @@ func run(logger *slog.Logger) (err error) {
 	var aiRPC *aiclient.Client
 	var aiGenerator *aigeneration.Generator
 	if cfg.AIAddress != "" {
-		tlsConfig, err := loadAIClientTLS(cfg.AITLSDir, cfg.AIServerName)
-		if err != nil {
-			return err
+		tlsConfig, tlsErr := loadAIClientTLS(cfg.AITLSDir, cfg.AIServerName)
+		if tlsErr != nil {
+			return tlsErr
 		}
 		aiRPC, err = aiclient.New(cfg.AIAddress, tlsConfig, cfg.AITimeout)
 		if err != nil {
 			return err
 		}
+		defer func() {
+			if closeErr := aiRPC.Close(); closeErr != nil {
+				err = errors.Join(err, closeErr)
+			}
+		}()
 		aiGenerator, err = aigeneration.New(aiRPC)
 		if err != nil {
-			_ = aiRPC.Close()
 			return err
 		}
-		defer func() { err = errors.Join(err, aiRPC.Close()) }()
 	}
 	if !cfg.AuthEnabled && cfg.Environment != "development" {
 		return errors.New("authentication configuration is required outside development")

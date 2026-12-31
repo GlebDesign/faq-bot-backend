@@ -135,3 +135,20 @@ func TestDocumentStorageConfig(t *testing.T) {
 		t.Fatal("unknown storage type was accepted")
 	}
 }
+
+func TestAuthURLRejectsEmptyFragment(t *testing.T) {
+	t.Setenv("APP_ENV", "development")
+	t.Setenv("DATABASE_URL", "postgres://fixture.invalid/test")
+	t.Setenv("AGENT_CURSOR_KEY", strings.Repeat("x", 32))
+	t.Setenv("SUPABASE_KEY", "test")
+	t.Setenv("SUPABASE_URL", "https://fixture.invalid")
+	t.Setenv("AUTH_ORIGIN", "https://fixture.invalid")
+	for _, name := range []string{"SUPABASE_URL", "AUTH_ORIGIN"} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv(name, "https://fixture.invalid#")
+			if _, err := Load(); err == nil || !strings.Contains(err.Error(), name) {
+				t.Fatal("empty fragment accepted")
+			}
+		})
+	}
+}

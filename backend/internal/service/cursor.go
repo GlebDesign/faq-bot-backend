@@ -51,10 +51,10 @@ func decodeAccountCursor(key []byte, domain, accountID string, limit int, cursor
 	if limit < 1 || limit > 100 || len(cursor) > 512 || strings.ContainsAny(cursor, "\r\n") {
 		return accountCursor{}, false
 	}
-	pos := accountCursor{AccountID: accountID}
 	if cursor == "" {
-		return pos, true
+		return accountCursor{AccountID: accountID}, true
 	}
+	var pos accountCursor
 	ok := decodeSignedCursor(key, domain, cursor, &pos) &&
 		pos.AccountID == accountID && auditUUID.MatchString(pos.ID) && !pos.CreatedAt.IsZero()
 	return pos, ok

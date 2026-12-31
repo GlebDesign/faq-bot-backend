@@ -23,7 +23,7 @@ func sessionToken(r *http.Request) string {
 }
 
 func cabinetScope(r *http.Request, sessions CabinetSessions, trustedOrigin string, mutation bool) (service.Scope, error) {
-	if len(r.Header.Values("Origin")) > 1 {
+	if mutation && len(r.Header.Values("Origin")) > 1 {
 		return service.Scope{}, service.ErrForbidden
 	}
 	scope, err := sessionScope(r, sessions, trustedOrigin, mutation)
@@ -34,6 +34,9 @@ func cabinetScope(r *http.Request, sessions CabinetSessions, trustedOrigin strin
 }
 
 func sessionScope(r *http.Request, sessions CabinetSessions, trustedOrigin string, mutation bool) (service.Scope, error) {
+	if !mutation && len(r.Header.Values("Origin")) > 1 {
+		return service.Scope{}, service.ErrForbidden
+	}
 	origin := r.Header.Get("Origin")
 	if ((mutation || origin != "") && origin != trustedOrigin) || r.Header.Get("Sec-Fetch-Site") == "cross-site" {
 		return service.Scope{}, service.ErrForbidden

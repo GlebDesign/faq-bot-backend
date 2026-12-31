@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strings"
 	"unicode/utf8"
+
+	"faqbot/backend/internal/jsonobject"
 )
 
 type Message struct {
@@ -59,8 +61,8 @@ func DecodeResult(body []byte, eventType, routingKey string) (Message, error) {
 	if len(body) == 0 || len(body) > 2<<20 || !utf8.Valid(body) {
 		return msg, ErrInvalidResult
 	}
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(body, &fields); err != nil {
+	fields := jsonobject.Decode(json.NewDecoder(bytes.NewReader(body)))
+	if fields == nil {
 		return msg, ErrInvalidResult
 	}
 	decoder := json.NewDecoder(bytes.NewReader(body))
@@ -112,15 +114,16 @@ func DecodeResult(body []byte, eventType, routingKey string) (Message, error) {
 		if len(msg.Results) < 1 || len(msg.Results) > 100 {
 			return msg, ErrInvalidResult
 		}
-		var items []map[string]json.RawMessage
-		if err := json.Unmarshal(fields["results"], &items); err != nil {
+		var items []json.RawMessage
+		if err := json.Unmarshal(fields["results"], &items); err != nil || len(items) != len(msg.Results) {
 			return msg, ErrInvalidResult
 		}
 		for i, item := range msg.Results {
-			if len(items[i]) != 3 || len(item.Question) == 0 || utf8.RuneCountInString(item.Question) > 2000 ||
+			entry := jsonobject.Decode(json.NewDecoder(bytes.NewReader(items[i])), "question", "answer", "has_answer")
+			if len(entry) != 3 || len(item.Question) == 0 || utf8.RuneCountInString(item.Question) > 2000 ||
 				len(item.Answer) == 0 || utf8.RuneCountInString(item.Answer) > 10000 ||
 				strings.ContainsRune(item.Question, 0) || strings.ContainsRune(item.Answer, 0) ||
-				string(items[i]["has_answer"]) != "true" && string(items[i]["has_answer"]) != "false" {
+				string(entry["has_answer"]) != "true" && string(entry["has_answer"]) != "false" {
 				return msg, ErrInvalidResult
 			}
 		}
